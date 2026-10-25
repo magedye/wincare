@@ -1,0 +1,14 @@
+{
+  "PrivacySuggestedContent": { "Label": "الخصوصية والمحتوى المقترح" },
+  "System": { "Label": "النظام" },
+  "StartMenuSearch": { "Label": "قائمة ابدأ والبحث" },
+  "AI": { "Label": "الذكاء الاصطناعي" },
+  "WindowsUpdate": { "Label": "Windows Update" },
+  "Taskbar": { "Label": "شريط المهام" },
+  "Appearance": { "Label": "المظهر" },
+  "FileExplorer": { "Label": "مستكشف الملفات" },
+  "Gaming": { "Label": "الألعاب" },
+  "MultiTasking": { "Label": "تعدد المهام" },
+  "OptionalWindowsFeatures": { "Label": "ميزات Windows الاختيارية" },
+  "Other": { "Label": "أخرى" }
+}
