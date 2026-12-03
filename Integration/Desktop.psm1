@@ -2,6 +2,29 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Requests.psm1') -DisableNameChecking
 
+function ConvertTo-WinCareRecordRow {
+    param([object]$Entry,[string]$Label='Record',[string]$Origin='LSDR')
+    $values=@{}
+    foreach ($key in @('Kind','Name','DisplayName','GroupLabel','Label','Terminal','Project','ProjectPath','Source','Detail','State','Status','Id','SentBytes','ReceivedBytes')) {
+        $property=$Entry.PSObject.Properties[$key]
+        if ($property) { $values[$key]=$property.Value }
+    }
+    $name=$values.Name
+    if (-not $name) {
+        $name=@($values.DisplayName,$values.GroupLabel,$values.Label,$values.Terminal,$values.Project,$values.ProjectPath,$values.Id |
+            Where-Object { $_ } | Select-Object -First 1) -join ''
+    }
+    $detail=$values.Detail
+    if ($values.ContainsKey('SentBytes')) { $detail="Sent $($values.SentBytes) B; received $($values.ReceivedBytes) B" }
+    [pscustomobject]@{
+        Kind=if ($values.Kind) {$values.Kind} else {$Label}
+        Name=if ($name) {$name} else {$Label}
+        Source=if ($values.Source) {$values.Source} else {$Origin}
+        State=if ($values.State) {$values.State} else {$values.Status}
+        Detail=$detail; Raw=$Entry
+    }
+}
+
 function ConvertTo-WinCareRows {
     param([object]$Response)
     if ($null -eq $Response.result) { return }
@@ -12,27 +35,34 @@ function ConvertTo-WinCareRows {
         return
     }
     $packet=$Response.result
+    if ($packet.PSObject.Properties['provider']) {
+        foreach ($entry in $packet.coverage) {
+            [pscustomobject]@{Kind='Coverage';Name=$entry.Source;Source='WinCare';State=$entry.Status;Detail=$entry.Message;Raw=$entry}
+        }
+        foreach ($entry in $packet.records) { ConvertTo-WinCareRecordRow -Entry $entry -Origin WinCare }
+        return
+    }
+
     $extension=$packet.extensions.inspector
     foreach ($entry in $extension.coverage) {
         [pscustomobject]@{Kind='Coverage';Name=$entry.Source;Source='LSDR';State=$entry.Status;Detail=$entry.Message;Raw=$entry}
     }
-    foreach ($entry in $packet.findings) {
-        [pscustomobject]@{Kind='Finding';Name=$entry.title;Source='LSDR';State=$entry.severity;Detail=$entry.summary;Raw=$entry}
-    }
-    $records=$extension.data.PSObject.Properties['records']
-    if ($records) {
-        foreach ($entry in $records.Value) {
-            $name=$entry.PSObject.Properties['Name']; $kind=$entry.PSObject.Properties['Kind']
-            $source=$entry.PSObject.Properties['Source']; $detail=$entry.PSObject.Properties['Detail']
-            [pscustomobject]@{
-                Kind=if ($kind) {$kind.Value} else {'Record'}; Name=if ($name) {$name.Value} else {'Evidence'}
-                Source=if ($source) {$source.Value} else {'LSDR'}; State=$null; Detail=if ($detail) {$detail.Value} else {$null}; Raw=$entry
-            }
-        }
-    }
     foreach ($entry in $packet.errors) {
         [pscustomobject]@{Kind='Error';Name=$entry.code;Source='LSDR';State='Unavailable';Detail=$entry.message;Raw=$entry}
     }
+    foreach ($entry in $packet.findings) {
+        [pscustomobject]@{Kind='Finding';Name=$entry.title;Source='LSDR';State=$entry.severity;Detail=$entry.summary;Raw=$entry}
+    }
+    $sections=[ordered]@{srum='SRUM totals';comparison='Comparison';exports='Report files';inspection='Inspection details';
+        resources='Sample summary';applications='Application family';projects='Project attribution';projectPorts='Project port';terminals='Terminal';serviceRestarts='Service restart'}
+    foreach ($key in $sections.Keys) {
+        $property=$extension.data.PSObject.Properties[$key]
+        if ($property -and $property.Value) {
+            foreach ($entry in @($property.Value)) { ConvertTo-WinCareRecordRow -Entry $entry -Label $sections[$key] }
+        }
+    }
+    $records=$extension.data.PSObject.Properties['records']
+    if ($records) { foreach ($entry in $records.Value) { ConvertTo-WinCareRecordRow -Entry $entry } }
 }
 
 function New-WinCareWindow {
@@ -119,7 +149,9 @@ function New-WinCareWindow {
         $dispatcher.Last=$response
         $view.Evidence.Clear()
         $wrapper=[Collections.ObjectModel.ObservableCollection[object]]::new()
-        foreach ($row in (& $makeRows $response)) { $wrapper.Add($row) }
+        foreach ($row in (& $makeRows $response | Select-Object -First 2501)) { $wrapper.Add($row) }
+        $limited=$wrapper.Count -gt 2500
+        if ($limited) { $wrapper.RemoveAt(2500) }
         $dispatcher.Rows=$wrapper
         $dispatcher.Collection=[Windows.Data.CollectionViewSource]::GetDefaultView($wrapper)
         $dispatcher.Collection.Filter=[Predicate[object]]$filterRows
@@ -129,7 +161,9 @@ function New-WinCareWindow {
             $time=' | Observed: ' + ([datetimeoffset]$response.result.completedAtUtc).ToString('u')
             $quality=' | Quality: ' + $response.result.dataQuality
         }
+        $view.Collect.Content='_Refresh'
         $view.Status.Text=('{0}{1}{2} | {3} ms {4}' -f $response.status,$quality,$time,$response.elapsedMs,$response.message).Trim()
+        if ($limited) { $view.Status.Text+=' | First 2,500 rows shown. Export for the full result.' }
     }.GetNewClosure()
     $view.Filter.Add_TextChanged({ if ($dispatcher.Collection) { $dispatcher.Collection.Refresh() } }.GetNewClosure())
     $view.Results.Add_SelectionChanged({
@@ -158,6 +192,7 @@ function New-WinCareWindow {
             $view.Results.ItemsSource=$null
             $dispatcher.Collection=$null
             $dispatcher.Last=$null
+            $view.Collect.Content='_Collect'
             $view.Status.Text='Choose Collect to retrieve evidence.'
         }
     }.GetNewClosure())
