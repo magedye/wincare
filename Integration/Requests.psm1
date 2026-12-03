@@ -71,7 +71,7 @@ function Receive-WinCareRequest {
         $status=if ($Operation.StopStatus) { $Operation.StopStatus } else { 'Failed' }
         $result=[pscustomobject]@{
             version=$Operation.Version; feature=$Operation.Feature; status=$status
-            elapsedMs=$Operation.Watch.ElapsedMilliseconds; result=$null; message="Request $($status.ToLowerInvariant())."
+            elapsedMs=$Operation.Watch.ElapsedMilliseconds; result=$null; message=if ($status -eq 'TimedOut') { 'Request timed out.' } else { "Request $($status.ToLowerInvariant())." }
         }
     }
     $Operation.Result=$result

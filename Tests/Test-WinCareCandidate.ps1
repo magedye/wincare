@@ -29,7 +29,9 @@ function Invoke-TestRequest {
     $allowed=if ($ExpectUnavailable) { @('Unavailable') } else { @('Completed','Partial') }
     $view=$null
     if ($packet.result -and $packet.result.PSObject.Properties['extensions']) { $view=$packet.result.extensions.inspector.view }
-    $attempts.Add([pscustomobject]@{Feature=$Feature;Status=$packet.status;ElapsedMs=$packet.elapsedMs;EngineView=$view;Expected=($packet.status -in $allowed)})
+    $row=[pscustomobject]@{Feature=$Feature;Status=$packet.status;ElapsedMs=$packet.elapsedMs;EngineView=$view;Expected=($packet.status -in $allowed)}
+    $attempts.Add($row)
+    [IO.File]::AppendAllText((Join-Path $FixtureRoot 'workflow-progress.jsonl'),($row | ConvertTo-Json -Compress)+[Environment]::NewLine)
     if ($packet.status -notin $allowed) { Write-Warning "Unexpected status for $Feature : $($packet.status) $($packet.message)" }
     return $packet
 }
@@ -75,7 +77,7 @@ if ($export.status -in @('Completed','Partial')) {
         if (-not $file.StartsWith($report,[StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Report output is missing or outside selected target.' }
     }
     $comparison=Invoke-TestRequest -Feature compare -InputValue $exported.Json -OtherInput $exported.Json
-    if ($null -eq $comparison.result.extensions.inspector.data.comparison) { throw 'Comparison result was unavailable.' }
+    if ($comparison.status -in @('Completed','Partial') -and -not $comparison.result.extensions.inspector.data.comparison.Comparable) { throw 'The same report must produce a comparable result.' }
 }
 $declaredMissing=@($features.Items | Where-Object Id -notin @($attempts | Where-Object Expected | Select-Object -ExpandProperty Feature) | Select-Object -ExpandProperty Id)
 [pscustomobject]@{SourceCommit=$manifest.sourceCommit;PackageFiles=$members.Count;Policy=(Get-ExecutionPolicy).ToString();Results=$attempts.ToArray();Missing=$declaredMissing} | ConvertTo-Json -Depth 6

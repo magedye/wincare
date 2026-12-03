@@ -2,7 +2,7 @@
 
 WinCare provides an English Windows PowerShell 5.1 desktop and JSON CLI backed by the pinned, independently executable LSDR 0.2.0-rc.4. This candidate is for use on the local development machine. LSDR redistribution rights are unresolved. The package preserves the original Win11Debloat and WinCare notices. Use existing publisher trust and the existing execution policy.
 
-Open WinCare with Run.bat. Choose a section and select Collect. Navigation uses the last observation when available without starting a scan. Refresh collects new evidence. Review coverage and observation time before drawing conclusions. Select a row to inspect its evidence. Projects and workspace inventory take local folder paths. SRUM accepts a local parsed CSV. Report exports require an explicit local output folder. Snapshot comparison requires two existing JSON reports with comparable host and scope. Reports may contain sensitive machine metadata.
+Open WinCare with Run.bat. Choose a section and select Collect. Navigation uses the last observation when available without starting a scan. Refresh collects new evidence. Review coverage and observation time before drawing conclusions. Select a row to inspect its evidence. Projects and workspace inventory take local folder paths. SRUM accepts a local parsed CSV. Report exports require an explicit local output folder. Snapshot comparison requires two existing JSON reports, no larger than 16 MiB each, with comparable host and scope. Large reports may take several minutes. Reports may contain sensitive machine metadata.
 
 Examples from Windows PowerShell 5.1:
 

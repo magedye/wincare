@@ -14,7 +14,7 @@
         @{ Id='applications'; Name='Installed applications'; Route='Applications'; Input='None'; Seconds=45; Description='Review registered desktop applications and current-user AppX packages.' }
         @{ Id='workspace'; Name='Storage and workspace'; Route='Workspace'; Input='Root'; Seconds=25; Description='Inspect a selected workspace for storage, developer caches and review candidates.' }
         @{ Id='report'; Name='Export report'; Route='Report'; Input='Folder'; Seconds=180; Description='Collect a snapshot and save local HTML, JSON and CSV reports to the selected folder.' }
-        @{ Id='compare'; Name='Compare snapshots'; Route='Compare'; Input='Pair'; Seconds=60; Description='Compare two existing, comparable local snapshot files.' }
+        @{ Id='compare'; Name='Compare snapshots'; Route='Compare'; Input='Pair'; Seconds=240; Description='Compare two comparable JSON snapshots up to 16 MiB each. Large reports may take several minutes.' }
         @{ Id='package'; Name='Engine verification'; Route='Package'; Input='None'; Seconds=45; Description='Verify the pinned LSDR engine and trusted signatures.' }
         @{ Id='management'; Name='Management catalog'; Route='Management'; Input='None'; Seconds=15; Description='Review legacy customization and application management capabilities and their availability.' }
     )
