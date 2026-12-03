@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$LsdrZip,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [ValidateSet('Standard','Signed')][string]$Profile='Standard',
-    [ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SignerThumbprint='64151D531E7D16326C56788BA665C7B413563AC4'
+    [ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SignerThumbprint='64151D531E7D16326C56788BA665C7B413563AC4',
+    [switch]$LocalCandidate
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -32,8 +33,9 @@ $stage=Join-Path $output $leaf
 $artifact=Join-Path $output ($leaf+'.zip')
 $receipt=Join-Path $output ($leaf+'.json')
 if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $artifact) -or (Test-Path -LiteralPath $receipt)) { throw 'Specify a fresh output directory.' }
-$null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
-foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1')) {
+$null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Docs'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
+foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json',
+        'Docs/Unified-UI-Coverage.md','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1','Tests/Test-WinCareUnifiedDesktop.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
 Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
@@ -63,7 +65,8 @@ $manifest=[ordered]@{
     schemaVersion='1.0';productVersion=$catalog.Version;sourceCommit=$commit;sourceTreeDirty=$false
     profile=$Profile;engineRelease=$engineProof.Release;engineSourceCommit=$engineProof.SourceCommit
     engineZipSha256=$pin.ZipSha256;signerThumbprint=$signer
-    shellSignedScripts=$signedScriptCount;signingState=if($certificate){'SignedLocally'}else{'UnsignedBuild'};distribution='PublicPrerelease'
+    shellSignedScripts=$signedScriptCount;signingState=if($certificate){'SignedLocally'}else{'UnsignedBuild'}
+    distribution=if($LocalCandidate){'LocalCandidate'}else{'PublicPrerelease'}
     builtAtUtc=[datetime]::UtcNow.ToString('o');files=$files
 }
 $packageManifest=Join-Path $stage 'WINCARE-MANIFEST.json'

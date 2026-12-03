@@ -4,6 +4,7 @@ param(
     [Parameter(ParameterSetName='Automation',Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{0,39}$')][string]$Feature,
     [Parameter(ParameterSetName='Automation')][string]$InputValue,
     [Parameter(ParameterSetName='Automation')][string]$OtherInput,
+    [Parameter(ParameterSetName='Automation')][hashtable]$Options=@{},
     [Parameter(ParameterSetName='Catalog',Mandatory)][switch]$ListFeatures,
     [string]$EngineRoot
 )
@@ -15,7 +16,7 @@ $integration=Join-Path $PSScriptRoot 'Integration'
 Import-Module (Join-Path $integration 'Requests.psm1') -DisableNameChecking
 if ($ListFeatures) { Get-WinCareCatalog | ConvertTo-Json -Depth 5; return }
 if ($Feature) {
-    $result=Invoke-WinCareBoundedRequest -Feature $Feature -EngineRoot $EngineRoot -InputValue $InputValue -OtherInput $OtherInput
+    $result=Invoke-WinCareBoundedRequest -Feature $Feature -EngineRoot $EngineRoot -InputValue $InputValue -OtherInput $OtherInput -Options $Options
     $result | ConvertTo-Json -Depth 32
     if ($result.status -in @('Failed','Unavailable','Cancelled','TimedOut')) { exit 1 }
     return

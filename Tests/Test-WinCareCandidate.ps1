@@ -80,6 +80,10 @@ if ($export.status -in @('Completed','Partial')) {
     $comparison=Invoke-TestRequest -Feature compare -InputValue $exported.Json -OtherInput $exported.Json
     if ($comparison.status -in @('Completed','Partial') -and -not $comparison.result.extensions.inspector.data.comparison.Comparable) { throw 'The same report must produce a comparable result.' }
 }
-$declaredMissing=@($features.Items | Where-Object Id -notin @($attempts | Where-Object Expected | Select-Object -ExpandProperty Feature) | Select-Object -ExpandProperty Id)
+# This preserves the RC3 automation regression. New desktop routes are
+# exercised through the actual WPF controls by Test-WinCareUnifiedDesktop.ps1.
+$baselineFeatures=@('readiness','package','system','applications','management','workspace','srum','resources','history',
+    'projects','network','port','inventory','report','compare')
+$declaredMissing=@($baselineFeatures | Where-Object {$_ -notin $features.Items.Id -or $_ -notin @($attempts | Where-Object Expected | Select-Object -ExpandProperty Feature)})
 [pscustomobject]@{SourceCommit=$manifest.sourceCommit;PackageFiles=$members.Count;Policy=(Get-ExecutionPolicy).ToString();Results=$attempts.ToArray();Missing=$declaredMissing} | ConvertTo-Json -Depth 6
 if ($declaredMissing.Count -or @($attempts | Where-Object Expected -eq $false).Count) { exit 1 }

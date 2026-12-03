@@ -10,8 +10,8 @@ function Get-WinCareCatalog {
     foreach ($item in $catalog.Items) {
         if ($item.Id -notmatch '^[a-z][a-z0-9-]{0,39}$' -or $identified.ContainsKey($item.Id) -or
             [string]::IsNullOrWhiteSpace($item.Name) -or [string]::IsNullOrWhiteSpace($item.Description) -or
-            $item.Seconds -isnot [int] -or $item.Seconds -lt 5 -or $item.Seconds -gt 240 -or
-            $item.Input -notin @('None','Root','Csv','Pair','Folder','OptionalRoot','Record','Port')) { throw 'Invalid feature registration.' }
+            $item.Seconds -isnot [int] -or $item.Seconds -lt 5 -or $item.Seconds -gt 900 -or
+            $item.Input -notin @('None','Root','Csv','Json','Script','Pair','Folder','OptionalRoot','Record','Port','Query','OptionalModules','Scenario','Run','Baseline','RunPair')) { throw 'Invalid feature registration.' }
         $identified.Add($item.Id,$true)
     }
     return $catalog
@@ -19,15 +19,16 @@ function Get-WinCareCatalog {
 
 function Start-WinCareRequest {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Feature,[Parameter(Mandatory)][string]$EngineRoot,[string]$InputValue,[string]$OtherInput)
+    param([Parameter(Mandatory)][string]$Feature,[Parameter(Mandatory)][string]$EngineRoot,[string]$InputValue,[string]$OtherInput,
+        [hashtable]$Options=@{},[object]$ExportResponse)
     $catalog=Get-WinCareCatalog
     $definition=@($catalog.Items | Where-Object Id -CEQ $Feature)
     if ($definition.Count -ne 1) { throw 'Unknown WinCare feature identifier.' }
     $pipeline=[PowerShell]::Create()
     try {
-        $null=$pipeline.AddCommand((Join-Path $PSScriptRoot 'Invoke-WinCareRequest.ps1')).AddParameters(@{
-            Feature=$Feature; EngineRoot=$EngineRoot; InputValue=$InputValue; OtherInput=$OtherInput
-        })
+        $arguments=@{Feature=$Feature;EngineRoot=$EngineRoot;InputValue=$InputValue;OtherInput=$OtherInput;Options=$Options}
+        if ($null -ne $ExportResponse) { $arguments.ExportResponse=$ExportResponse }
+        $null=$pipeline.AddCommand((Join-Path $PSScriptRoot 'Invoke-WinCareRequest.ps1')).AddParameters($arguments)
         $pending=$pipeline.BeginInvoke()
         return [pscustomobject]@{
             Pipeline=$pipeline; Pending=$pending; Stop=$null; StopStatus=$null; Result=$null; Feature=$Feature
@@ -80,7 +81,7 @@ function Receive-WinCareRequest {
 
 function Invoke-WinCareBoundedRequest {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Feature,[Parameter(Mandatory)][string]$EngineRoot,[string]$InputValue,[string]$OtherInput)
+    param([Parameter(Mandatory)][string]$Feature,[Parameter(Mandatory)][string]$EngineRoot,[string]$InputValue,[string]$OtherInput,[hashtable]$Options=@{})
     $operation=Start-WinCareRequest @PSBoundParameters
     do {
         $null=$operation.Pending.AsyncWaitHandle.WaitOne(100)

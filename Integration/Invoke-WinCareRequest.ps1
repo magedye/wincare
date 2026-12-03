@@ -4,7 +4,9 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{0,39}$')][string]$Feature,
     [Parameter(Mandatory)][string]$EngineRoot,
     [ValidateLength(0,1024)][string]$InputValue,
-    [ValidateLength(0,1024)][string]$OtherInput
+    [ValidateLength(0,1024)][string]$OtherInput,
+    [hashtable]$Options=@{},
+    [object]$ExportResponse
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -17,13 +19,83 @@ try {
     $matches=@($catalog.Items | Where-Object Id -CEQ $Feature)
     if ($matches.Count -ne 1) { throw 'Unknown feature.' }
     $definition=$matches[0]
-    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -ne 'Pair' -and $OtherInput)) {
+    if ($null -ne $ExportResponse) {
+        if ($ExportResponse.Feature -cne $Feature -or $ExportResponse.status -notin @('Completed','Partial') -or -not $ExportResponse.result) {
+            throw 'Select a completed result to export.'
+        }
+        $destination=Resolve-WinCareLocalPath -Path $InputValue -Directory
+        $packet=$ExportResponse.result
+        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
+        if ($packet.PSObject.Properties['extensions']) {
+            Import-Module (Join-Path $proof.Root 'Core/InspectorReporting.psm1') -DisableNameChecking
+            $files=Export-WIResult -Result $packet -OutputDirectory $destination
+        } else {
+            $stem='WinCare-'+$Feature+'-'+[guid]::NewGuid().ToString('N')
+            if ($packet.PSObject.Properties['scan']) {
+                Import-Module (Join-Path $proof.Root 'Core/Reporting.psm1') -DisableNameChecking
+                $files=[ordered]@{}
+                foreach ($format in @('Json','Html','Text')) {
+                    $extension=if ($format -eq 'Text') {'txt'} else {$format.ToLowerInvariant()}
+                    $path=Join-Path $destination ($stem+'.'+$extension)
+                    Export-LsdrReport -ScanResult $packet.scan -Format $format -OutputPath $path | Out-Null
+                    $files[$format]=$path
+                }
+            } else {
+                Import-Module (Join-Path $proof.Root 'Core/Storage.psm1') -DisableNameChecking
+                $path=Join-Path $destination ($stem+'.json')
+                Write-LsdrJsonAtomic -InputObject $packet -Path $path -Depth 32
+                $files=[pscustomobject]@{Json=$path}
+            }
+        }
+        return [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Completed';elapsedMs=$timer.ElapsedMilliseconds;result=[pscustomobject]$files;message='Displayed evidence exported.'}
+    }
+    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -notin @('Pair','Baseline','RunPair') -and $OtherInput)) {
         throw 'This feature does not accept the supplied input.'
     }
-    if ($definition.Input -notin @('None','OptionalRoot') -and [string]::IsNullOrWhiteSpace($InputValue)) {
+    if ($definition.Input -notin @('None','OptionalRoot','OptionalModules') -and [string]::IsNullOrWhiteSpace($InputValue)) {
         throw 'Provide the required input before collecting.'
     }
     $arguments=@{Mode=$definition.Route}
+    $settings=@()
+    if ($catalog.Settings.ContainsKey($definition.Route)) { $settings=$catalog.Settings[$definition.Route] }
+    foreach ($key in $Options.Keys) {
+        if ($key -cnotin @($settings | ForEach-Object {$_.Key})) { throw 'This feature does not accept the supplied setting.' }
+    }
+    foreach ($setting in $settings) {
+        $value=if ($Options.ContainsKey($setting.Key)) {[string]$Options[$setting.Key]} else {$setting.Default}
+        if ($setting.ContainsKey('Choices')) {
+            if ($value -cnotin $setting.Choices) { throw ('Select a valid value for '+$setting.Label+'.') }
+            if ($setting.Key -eq 'IncludePowerShell') {
+                if ($value -eq 'Yes') { $arguments.IncludePowerShell=$true }
+            } elseif ($setting.Key -eq 'Source') {
+                if ($value -ne 'All sources') { $arguments.Sources=@($value) }
+            } else { $arguments[$setting.Key]=$value }
+        } elseif ($setting.ContainsKey('Utc')) {
+            if (-not $value) { continue }
+            $utc=[datetimeoffset]::MinValue
+            if ($value -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$' -or
+                -not [datetimeoffset]::TryParse($value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$utc)) {
+                throw 'Select UTC timestamps such as 2026-01-31T08:30Z.'
+            }
+            $arguments[$setting.Key]=$utc.UtcDateTime
+        } else {
+            if (-not $value -and $setting.Default -eq '') { continue }
+            $number=0
+            if (-not [int]::TryParse($value,[ref]$number) -or $number -lt $setting.Minimum -or $number -gt $setting.Maximum) {
+                throw ('Select '+$setting.Label+' from '+$setting.Minimum+' to '+$setting.Maximum+'.')
+            }
+            $arguments[$setting.Key]=$number
+        }
+    }
+    if ($arguments.ContainsKey('StartUtc') -and $arguments.ContainsKey('EndUtc') -and $arguments.StartUtc -ge $arguments.EndUtc) {
+        throw 'Select an end time after the start time.'
+    }
+    if ($definition.Route -eq 'History' -and ($arguments.Window -eq 'Custom') -ne ($arguments.ContainsKey('StartUtc') -and $arguments.ContainsKey('EndUtc'))) {
+        throw 'Select Custom and provide both UTC timestamps for a custom history window.'
+    }
+    if ($definition.Route -eq 'History' -and $arguments.Window -ne 'Custom' -and ($arguments.ContainsKey('StartUtc') -or $arguments.ContainsKey('EndUtc'))) {
+        throw 'Select Custom to specify UTC timestamps.'
+    }
     switch ($definition.Input) {
         'Root' { $arguments.Root=Resolve-WinCareLocalPath -Path $InputValue -Directory }
         'OptionalRoot' { if ($InputValue) { $arguments.ProjectRoots=@(Resolve-WinCareLocalPath -Path $InputValue -Directory) } }
@@ -31,6 +103,25 @@ try {
             $file=Resolve-WinCareLocalPath -Path $InputValue
             if ([IO.Path]::GetExtension($file) -ne '.csv' -or (Get-Item -LiteralPath $file).Length -gt 8MB) { throw 'Select an SRUM CSV no larger than 8 MiB.' }
             $arguments.SrumCsvPath=$file
+        }
+        'Json' {
+            $file=Resolve-WinCareLocalPath -Path $InputValue
+            if ([IO.Path]::GetExtension($file) -ne '.json' -or (Get-Item -LiteralPath $file).Length -gt 16MB) { throw 'Select an Inspector JSON report no larger than 16 MiB.' }
+            $arguments.Path=$file
+        }
+        'Script' {
+            $file=Resolve-WinCareLocalPath -Path $InputValue
+            if ([IO.Path]::GetExtension($file) -notin @('.ps1','.psm1','.psd1','.cmd','.bat','.vbs','.js') -or
+                (Get-Item -LiteralPath $file).Length -gt 1MB) { throw 'Select a supported local script no larger than 1 MiB.' }
+            $parts=$file.Split([char[]]@('\','/'))
+            if (@($parts | Where-Object {$_ -in @('credentials','secrets','.git','.ssh','.aws','.azure','.kube','.gnupg','.docker','.codex','CredentialManager')}).Count) {
+                throw 'Credential and private data folders cannot be inspected.'
+            }
+            $arguments.ScriptPath=$file
+        }
+        'Query' {
+            if ($InputValue.Trim().Length -gt 240) { throw 'Select a search phrase of up to 240 characters.' }
+            $arguments.Query=$InputValue.Trim()
         }
         'Pair' {
             foreach ($pair in @(@('BeforePath',$InputValue),@('AfterPath',$OtherInput))) {
@@ -54,13 +145,29 @@ try {
     if ($definition.Route -eq 'Package') {
         $result=Confirm-WinCareEngine -EngineRoot $EngineRoot
         $status='Completed'
-    } elseif ($definition.Route -in @('System','Applications','Workspace','Management')) {
+    } elseif ($definition.Route -eq 'OpenSnapshot') {
+        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
+        $result=Read-WinCareInspectorReport -Proof $proof -Path $arguments.Path
+        $status=[string]$result.executionStatus
+    } elseif ($definition.Route -in @('DiagnosticCatalog','Diagnostics','Scenario','Connections','Runs','Run','Baseline','CompareRuns')) {
+        Import-Module (Join-Path $PSScriptRoot 'Diagnostics.psm1') -DisableNameChecking
+        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
+        $data=Invoke-WinCareDiagnostics -Proof $proof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput -Options $arguments
+        $status=$data.status
+        $quality=switch ($status) {'Completed' {'Complete'} 'Failed' {'Unavailable'} default {$status}}
+        $result=[pscustomobject]@{contractVersion='1.0';provider='LSDR';dataQuality=$quality;completedAtUtc=[datetime]::UtcNow.ToString('o');records=$data.records;coverage=@()}
+        if ($data.PSObject.Properties['scan']) {
+            $result.completedAtUtc=$data.scan.RunManifest.completedAtUtc
+            $result | Add-Member -NotePropertyName scan -NotePropertyValue $data.scan
+        }
+    } elseif ($definition.Route -in @('System','Applications','Workspace','Management','ProjectPackages')) {
         Import-Module (Join-Path $PSScriptRoot 'Providers.psm1') -DisableNameChecking
         $data=switch ($definition.Route) {
             'System' { Get-WinCareSystem }
             'Applications' { Get-WinCareApplications }
             'Workspace' { Get-WinCareWorkspace -Root $arguments.Root }
             'Management' { Get-WinCareManagementCatalog }
+            'ProjectPackages' { Get-WinCareProjectPackages -Root $arguments.Root }
         }
         $quality=if (@($data.coverage | Where-Object Status -ne 'Complete').Count -eq 0) {'Complete'}
         elseif (@($data.coverage | Where-Object Status -ne 'Unavailable').Count -eq 0) {'Unavailable'} else {'Partial'}

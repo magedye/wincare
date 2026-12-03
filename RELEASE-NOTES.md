@@ -1,4 +1,8 @@
-# WinCare 4.1.0-rc.3 release notes
+# WinCare 4.1.0-rc.4 local release candidate
+
+The desktop adds health profiles, symptom and Custom module selection, stored diagnostic runs, named baselines and comparisons. Inspector views expose scoped discovery, search, configurable history, process watch, connection investigation and saved report opening. Users can filter and inspect evidence or export the displayed response directly. The pinned LSDR 0.2.0-rc.7 engine corrects persisted comparison under Windows PowerShell 5.1. See [desktop coverage](Docs/Unified-UI-Coverage.md).
+
+## WinCare 4.1.0-rc.3
 
 RC3 makes the Standard profile the default and retains the optional Signed profile. Both profiles pin and verify their matching LSDR 0.2.0-rc.6 package. The signed profile enforces Authenticode and does not fall back to the standard engine. The host Windows PowerShell policy controls whether scripts can run.
 

@@ -127,6 +127,66 @@ function Get-WinCareSystem {
         $count=$rows.Count-$before
         $coverage.Add([pscustomobject]@{Source=$provider;Status=if ($failed -or -not $count) {'Unavailable'} else {'Complete'};Count=$count;Message='Configured Windows information and mounted local disk capacity.'})
     }
+    $path='HKLM:\SYSTEM\CurrentControlSet\Control\Power'
+    try {
+        $power=Get-ItemProperty -LiteralPath $path -Name HibernateEnabled -ErrorAction Stop
+        $rows.Add([pscustomobject]@{
+            Kind='Power';Name='Hibernation setting';Source='Windows power registry';State=if ($power.HibernateEnabled -eq 1) {'Enabled'} else {'Disabled'}
+            Detail='Configured setting. Actual sleep-state availability depends on the device and policy.'
+        })
+        $coverage.Add([pscustomobject]@{Source='Hibernation setting';Status='Complete';Count=1;Message='Read-only configuration observation.'})
+    } catch {
+        $coverage.Add([pscustomobject]@{Source='Hibernation setting';Status='Unavailable';Count=0;Message='Windows did not provide the configured setting.'})
+    }
+    [pscustomobject]@{records=$rows.ToArray();coverage=$coverage.ToArray()}
+}
+
+function Get-WinCareProjectPackages {
+    param([string]$Root)
+    $rows=[Collections.Generic.List[object]]::new()
+    $coverage=[Collections.Generic.List[object]]::new()
+    foreach ($name in @('package.json','requirements.txt')) {
+        $file=Join-Path $Root $name
+        $before=$rows.Count
+        $status='Complete'
+        $message='Supported declarations only. Package managers and dependency resolution are outside this view.'
+        try {
+            if (-not (Test-Path -LiteralPath $file)) {
+                $status='Unavailable'; $message='The selected project has no manifest of this type.'
+            } else {
+                $safe=Resolve-WinCareLocalPath -Path $file
+                if ((Get-Item -LiteralPath $safe).Length -gt 1MB) { throw 'Manifest exceeds 1 MiB.' }
+                if ($name -eq 'package.json') {
+                    $document=Get-Content -LiteralPath $safe -Raw -Encoding UTF8 | ConvertFrom-Json
+                    foreach ($group in @('dependencies','devDependencies','peerDependencies','optionalDependencies')) {
+                        $field=$document.PSObject.Properties[$group]
+                        if (-not $field -or $field.Value -isnot [pscustomobject]) { continue }
+                        foreach ($item in $field.Value.PSObject.Properties | Select-Object -First 250) {
+                            if ($item.Name -notmatch '^(?:@[a-z0-9._-]+/)?[a-z0-9._-]{1,214}$') { continue }
+                            $version=if ($item.Value -is [string] -and $item.Value -match '^[0-9v*~^><=|. -]{1,80}$') {$item.Value} else {'Non-version reference'}
+                            $rows.Add([pscustomobject]@{Kind='Node dependency';Name=$item.Name;Source=$name;State=$group;Detail=$version})
+                        }
+                        if (@($field.Value.PSObject.Properties).Count -gt 250) { $status='Partial'; $message='Limited to 250 entries per dependency group.' }
+                    }
+                } else {
+                    $length=0
+                    foreach ($line in Get-Content -LiteralPath $safe -Encoding UTF8 -TotalCount 1001) {
+                        $length++
+                        if ($length -gt 1000) { $status='Partial'; $message='Limited to the first 1,000 lines.'; break }
+                        if ($line -match '^\s*(?<package>[A-Za-z0-9][A-Za-z0-9._-]{0,199})(?:\[[\w.,-]+\])?\s*(?<pin>(?:[~=!<>]+[0-9A-Za-z.*+!-]+)?)(?:\s*(?:[#;]|$))') {
+                            $rows.Add([pscustomobject]@{Kind='Python requirement';Name=$Matches.package;Source=$name;State='Declared';Detail=$Matches.pin})
+                        } elseif ($line -notmatch '^\s*(#|$)') {
+                            $status='Partial'
+                            $message='Some entries require package-manager interpretation and were omitted.'
+                        }
+                    }
+                }
+            }
+        } catch {
+            $status='Unavailable'; $message='Manifest could not be read within the local path, format and size limits.'
+        }
+        $coverage.Add([pscustomobject]@{Source=$name;Status=$status;Count=($rows.Count-$before);Message=$message})
+    }
     [pscustomobject]@{records=$rows.ToArray();coverage=$coverage.ToArray()}
 }
 
@@ -137,9 +197,9 @@ function Get-WinCareManagementCatalog {
     $features=Get-Content -LiteralPath (Join-Path $base 'Config/Features.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $apps=Get-Content -LiteralPath (Join-Path $base 'Config/Apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $rows=@(
-        [pscustomobject]@{Kind='LSDR repair';Name='Governed remediation';Source='LSDR CLI';State='Standalone';Detail='Use the standalone CLI for eligible operations and previews.'}
-        [pscustomobject]@{Kind='LSDR repair';Name='Windows Update download cache';Source='LSDR CLI';State='Restricted';Detail='Disabled pending isolated qualification.'}
-        [pscustomobject]@{Kind='WinCare';Name='Cleanup, hibernation and credential vault';Source='Existing source';State='Unavailable';Detail='Separate legacy workflows. This candidate has no management action.'}
+        [pscustomobject]@{Kind='LSDR repair';Name='Governed remediation';Source='LSDR';State='Information only';Detail='Live remediation requires separate operational qualification.'}
+        [pscustomobject]@{Kind='LSDR repair';Name='Windows Update download cache and rollback';Source='LSDR';State='Restricted';Detail='Disabled pending isolated qualification.'}
+        [pscustomobject]@{Kind='WinCare';Name='Cleanup, deletion, hibernation changes and credential vault';Source='Existing source';State='Information only';Detail='Management actions require separate operational qualification.'}
         foreach ($group in $features.UiGroups) {
             [pscustomobject]@{Kind='Customization';Name=[string]$group.Label;Source='WinCare catalog';State='Catalog only';Detail=[string]$group.ToolTip}
         }
@@ -153,4 +213,4 @@ function Get-WinCareManagementCatalog {
     [pscustomobject]@{records=$rows;coverage=@([pscustomobject]@{Source='WinCare catalog';Status='Complete';Count=$rows.Count;Message='Feature and application definitions. System actions require separate qualification.'})}
 }
 
-Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog
+Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog,Get-WinCareProjectPackages
