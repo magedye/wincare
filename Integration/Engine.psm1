@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
 $script:ExpectedSigner = '64151D531E7D16326C56788BA665C7B413563AC4'
-$script:ManifestHash = 'B0EA747C052628078BE08CEA93F028396DEA649CF676DAA080982B19691C313A'
+$script:ManifestHash = '94C8A7CD3463F593BE967F53B7418852809A2C0407DF232DE4C19AE393602E3E'
 $script:VerifierHash = '7DB16B2B8206596347A4E836EBD4EAEC39947E59C1C490502E3CB40FA7FC02BB'
 
 function Resolve-WinCareLocalPath {
@@ -36,7 +36,7 @@ function Confirm-WinCareEngine {
     if (-not $proof.isValid -or $proof.hashStatus -ne 'Passed' -or $proof.signatureStatus -ne 'Passed' -or
         -not $proof.allSignedReady) { throw 'LSDR package integrity or publisher verification failed.' }
     return [pscustomobject]@{
-        Root=$root; Release='0.2.0-rc.4'; Contract='1.0'; InspectorSchema='1.1'
+        Root=$root; Release='0.2.0-rc.5'; Contract='1.0'; InspectorSchema='1.1'
         HashStatus=$proof.hashStatus; SignatureStatus=$proof.signatureStatus; AllSignedReady=$proof.allSignedReady
     }
 }

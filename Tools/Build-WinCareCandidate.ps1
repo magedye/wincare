@@ -9,7 +9,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Import-Module (Join-Path $root 'Integration/Engine.psm1') -DisableNameChecking
 $zip=Resolve-WinCareLocalPath -Path $LsdrZip
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '44A6280D3E6EABE57953383AEDE9EFD20D7C55AF3EAE1C69996D664A04807059') { throw 'The LSDR ZIP does not match the RC4 pin.' }
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '2FEB520AB6B6F11098F05565DDEE3CA8C26CDD84541F342B46BE2A29909E1099') { throw 'The LSDR ZIP does not match the RC5 pin.' }
 $output=Resolve-WinCareLocalPath -Path $OutputDirectory -Directory
 if ($output.TrimEnd('\').StartsWith($root.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -or $output.TrimEnd('\') -eq $root.TrimEnd('\')) {
     throw 'Choose an output directory outside the source checkout.'
@@ -21,13 +21,13 @@ if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$') { throw 'Cannot 
 $catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Integration/Features.psd1')
 $certificate=Get-Item -LiteralPath 'Cert:\CurrentUser\My\64151D531E7D16326C56788BA665C7B413563AC4'
 if (-not $certificate.HasPrivateKey) { throw 'The reviewed local signer is unavailable.' }
-$leaf='WinCare-'+$catalog.Version+'-local'
+$leaf='WinCare-'+$catalog.Version
 $stage=Join-Path $output $leaf
 $artifact=Join-Path $output ($leaf+'.zip')
 $receipt=Join-Path $output ($leaf+'.json')
 if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $artifact) -or (Test-Path -LiteralPath $receipt)) { throw 'Specify a fresh output directory.' }
 $null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
-foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','README.md','Config/Apps.json','Config/Features.json','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1')) {
+foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
 Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
@@ -45,9 +45,9 @@ $files=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName
 })
 $manifest=[ordered]@{
     schemaVersion='1.0';productVersion=$catalog.Version;sourceCommit=$commit;sourceTreeDirty=$false
-    engineRelease=$engineProof.Release;engineSourceCommit='5d600fdbb569399eb7765f2973c4a995f7f91294'
+    engineRelease=$engineProof.Release;engineSourceCommit='8da1774b19b9e15612cba1bf5549d28e2236cd1c'
     engineZipSha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash;signerThumbprint=$certificate.Thumbprint
-    shellSignedScripts=$shellScripts.Count;signingState='SignedLocally';distribution='LocalOnlyRightsUnresolved'
+    shellSignedScripts=$shellScripts.Count;signingState='SignedLocally';distribution='PublicPrerelease'
     builtAtUtc=[datetime]::UtcNow.ToString('o');files=$files
 }
 $packageManifest=Join-Path $stage 'WINCARE-MANIFEST.json'

@@ -1,5 +1,5 @@
 ﻿@{
-    Version = '4.1.0-rc.1'
+    Version = '4.1.0-rc.2'
     Items = @(
         @{ Id='readiness'; Name='Readiness'; Route='Readiness'; Input='None'; Seconds=45; Description='Check permissions and evidence sources.' }
         @{ Id='system'; Name='System health'; Route='System'; Input='None'; Seconds=20; Description='Review Windows uptime, available physical memory and local disk capacity.' }

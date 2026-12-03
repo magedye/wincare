@@ -131,7 +131,7 @@ function New-WinCareWindow {
     }
     $dispatcher=@{Active=$null; Cache=@{}; Rows=@(); Closing=$false; Last=$null; Collection=$null}
     $window.Tag=$dispatcher
-    $view.Version.Text='Local candidate ' + $catalog.Version
+    $view.Version.Text='Release candidate ' + $catalog.Version
     $timer=[Windows.Threading.DispatcherTimer]::new()
     $timer.Interval=[timespan]::FromMilliseconds(80)
     $makeRows=(Get-Command ConvertTo-WinCareRows).ScriptBlock
