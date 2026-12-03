@@ -1,4 +1,12 @@
-# WinCare 4.2.0-rc.2 local release candidate
+# WinCare 4.2.0-rc.3 local release candidate
+
+Review and disable a current-user Run registration, then restore its exact original value and type from action history. Enable or disable one eligible current-user scheduled task and recover its earlier enabled state while its definition is unchanged. A separate approval also supports termination of one eligible graphical application.
+
+The applications view supports removal of eligible unmanaged current-user MSI products. Windows customization supports changing and recovering the current-user file-extension preference. Temporary files supports permanent removal of one approved aged current-user temporary file through the pinned LSDR engine in an isolated staging folder.
+
+The candidate is scoped to the tested workstation and targets. Services and additional customization remain subject to their specific qualification and authorization. [Management coverage and recovery](Docs/Management-Coverage.md).
+
+## WinCare 4.2.0-rc.2
 
 Request graceful closure of an eligible application from the shared process inventory. Close requests target one current-user graphical application in the current session and report whether that exact process exited. Forced termination remains preview-only.
 

@@ -468,12 +468,23 @@ function New-WinCareWindow {
             $dispatcher.ConfirmationId=$plan.PlanId
             $view.InputLabel.Visibility=$view.Input.Visibility=$view.OtherLabel.Visibility=$view.Other.Visibility='Collapsed'
             $view.Collect.Content='Confirm and _apply'
-            $view.ApprovalHint.Text="$effect Target: $($plan.Target.Path)"
+            $target=if($plan.Target.PSObject.Properties['RegistryValue']) {
+                "$($plan.Target.Name); $($plan.Target.RegistryValue) from $($plan.Target.CurrentValue) to $($plan.Target.ProposedValue)."
+            } else { $plan.Target.Path }
+            $view.ApprovalHint.Text="$effect Target: $target"
         } else {
             $target=if ($plan.Target.PSObject.Properties['CustodyPath']) {
                 " Target: $($plan.Target.CustodyPath)"
-            } elseif ($plan.ActionId -eq 'WinCare.Process.Close') {
+            } elseif ($plan.ActionId -like 'WinCare.Process.*') {
                 " Target: $($plan.Target.Name) (PID $($plan.Target.ProcessId))."
+            } elseif ($plan.ActionId -like 'WinCare.Task.*') {
+                " Target: $($plan.Target.Path); enabled from $($plan.Target.Enabled) to $($plan.Target.ProposedEnabled)."
+            } elseif ($plan.ActionId -like 'WinCare.Startup.*') {
+                " Target: $($plan.Target.Name) in current-user Run."
+            } elseif ($plan.ActionId -eq 'WinCare.Temp.Clean') {
+                " Target: $($plan.Target.Path)"
+            } elseif ($plan.ActionId -eq 'WinCare.App.RemoveMsi') {
+                " Target: $($plan.Target.Name) $($plan.Target.Version) $($plan.Target.ProductCode)."
             }
             $view.ApprovalHint.Text="$effect$target Type $($plan.ApproveText)"
             $null=$view.Other.Focus()
@@ -530,7 +541,7 @@ function New-WinCareWindow {
         'Projects and development'=@('projects','project-packages')
         'Network and data usage'=@('network','port','connections','srum')
         'Applications'=@('applications')
-        'Storage and cleanup'=@('workspace','cleanup-review')
+        'Storage and cleanup'=@('workspace','cleanup-review','temporary-files')
         'Customization and privacy'=@('windows-settings','management')
         'Maintenance and repair'=@('windows-services','maintenance','action-preview','action-apply')
         'Reports and audit'=@('runs','run','baseline','compare-runs','open-snapshot','compare','action-history')

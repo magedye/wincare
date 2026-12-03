@@ -1,6 +1,7 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'InstallerApps.psm1') -DisableNameChecking
 
 function Get-WinCareWorkspace {
     [CmdletBinding()]
@@ -135,12 +136,22 @@ function Get-WinCareApplications {
     param()
     $rows=[Collections.Generic.List[object]]::new()
     $coverage=[Collections.Generic.List[object]]::new()
+    $msiCodes=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    try {
+        $msi=@(Get-WinCareMsiApplications)
+        foreach($row in $msi) { $rows.Add($row);$null=$msiCodes.Add($row.ProductCode) }
+        $coverage.Add([pscustomobject]@{Source='Windows Installer current user';Status=if($msi.Count -ge 500){'Partial'}else{'Complete'};
+            Count=$msi.Count;Message='Unmanaged products registered to the current user.'})
+    } catch {
+        $coverage.Add([pscustomobject]@{Source='Windows Installer current user';Status='Unavailable';Count=0;Message='Current-user Installer registrations could not be read.'})
+    }
     for ($index=0;$index -lt $script:AppRegistryRoots.Count;$index++) {
         $location=$script:AppRegistryRoots[$index]
         $start=$rows.Count; $failed=$false
         try {
             if (Test-Path -LiteralPath $location -ErrorAction Stop) {
                 foreach ($app in @(Get-ItemProperty -Path (Join-Path $location '*') -ErrorAction Stop | Select-Object -First 750)) {
+                    if ($index -eq 2 -and $msiCodes.Contains($app.PSChildName)) { continue }
                     $record=ConvertTo-WinCareApplicationRecord -App $app -RegistryRoot $index
                     if($record){$rows.Add($record)}
                 }

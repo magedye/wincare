@@ -25,10 +25,30 @@ function Get-WinCareSettingRecord {
             else { $state='Unexpected registry value type';$supported=$false }
         }
         $detail=if ($null -eq $value) {'Not set or unavailable'} else {"Current value: $value"}
+        $extensions=$supported -and $Setting.Id -ceq 'extensions' -and $null -ne $value -and $value -in @(0,1)
         [pscustomobject]@{Kind='Explorer setting';Name=$Setting.Name;State=$state;Detail=$detail;Scope='Current user'
-            RegistryValue=$Setting.Value;CurrentValue=$value;ProposedValue=$Setting.Desired;MinimumBuild=$Setting.MinimumBuild
-            ActionId=if($supported){'WinCare.Settings.Preview'};ActionTarget=$Setting.Id}
+            RegistryValue=$Setting.Value;CurrentValue=$value;ProposedValue=if($extensions){1-$value}else{$Setting.Desired};MinimumBuild=$Setting.MinimumBuild
+            ActionId=if($extensions){'WinCare.Settings.Extensions'}elseif($supported){'WinCare.Settings.Preview'};ActionTarget=$Setting.Id}
     } finally { if ($key) { $key.Dispose() } }
+}
+
+function Set-WinCareExtensionPreference {
+    param([object]$Snapshot)
+    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:ExplorerKey,$true)
+    if (-not $key) { throw 'The setting is unavailable for the current user.' }
+    try {
+        if ('HideFileExt' -notin $key.GetValueNames() -or $key.GetValueKind('HideFileExt') -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
+            $key.GetValue('HideFileExt') -ne $Snapshot.CurrentValue -or $Snapshot.CurrentValue -notin @(0,1) -or
+            $Snapshot.ProposedValue -ne (1-$Snapshot.CurrentValue)) {
+            throw 'The preview is stale. The Explorer file extension preference changed.'
+        }
+        $key.SetValue('HideFileExt',[int]$Snapshot.ProposedValue,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $verified=$key.GetValue('HideFileExt') -eq $Snapshot.ProposedValue -and
+            $key.GetValueKind('HideFileExt') -eq [Microsoft.Win32.RegistryValueKind]::DWord
+        $detail=if($verified){'The current-user Explorer preference was saved and verified. Refresh Explorer if needed.'}
+            else{'The stored Explorer preference could not be verified.'}
+        return [pscustomobject]@{Verified=$verified;Detail=$detail}
+    } finally { $key.Dispose() }
 }
 
 function Get-WinCareStartupRecord {
@@ -47,7 +67,60 @@ function Get-WinCareStartupRecord {
     }
     [pscustomobject]@{Kind='Startup entry';Name=$Name;Source='Current-user Run registry';State=$targetState;Detail=$executable
         RegistryKind=[string]$kind;EnabledState='Entry present; Windows enablement not inferred';Arguments='Omitted'
-        ActionId=if($kind -in @('String','ExpandString') -and $Name -match '^[^|\\/\x00-\x1F]{1,180}$'){'WinCare.Startup.Remove'};ActionTarget=$Name}
+        ActionId=if($targetState -eq 'Verified local executable' -and $kind -in @('String','ExpandString') -and
+            $command.Length -le 260 -and $command -notmatch '[\x00-\x1F]' -and $Name -match '^[^|\\/\x00-\x1F]{1,180}$'){'WinCare.Startup.Remove'};
+        ActionTarget=$Name}
+}
+
+function Read-WinCareStartupTarget {
+    param([Microsoft.Win32.RegistryKey]$Key,[string]$Name)
+    if ($Name -notmatch '^[^|\\/\x00-\x1F]{1,180}$') { throw 'Select an exact current-user startup entry.' }
+    if (-not $Key -or $Name -cnotin $Key.GetValueNames()) { throw 'The startup entry is no longer present.' }
+    $row=Get-WinCareStartupRecord -Name $Name -Key $Key
+    $value=$Key.GetValue($Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    if (-not $row.ActionId -or $value -isnot [string] -or $value.Length -gt 260 -or $value -match '[\x00-\x1F]') {
+        throw 'Select a current-user startup entry with a verified local executable and supported value type.'
+    }
+    return [pscustomobject]@{Name=$row.Name;Executable=$row.Detail;RegistryKind=$row.RegistryKind;PrivateCommand=$value}
+}
+
+function Set-WinCareStartupRegistration {
+    param([object]$Snapshot,[switch]$Restore)
+    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:StartupKey,$true)
+    if (-not $key) { throw 'The startup entry is no longer accessible.' }
+    try {
+        if ($Restore) {
+            if ($Snapshot.Name -in $key.GetValueNames()) { throw 'Restore blocked because the startup name is already occupied.' }
+            $key.SetValue($Snapshot.Name,$Snapshot.PrivateCommand,[Microsoft.Win32.RegistryValueKind]$Snapshot.RegistryKind)
+            $actual=$key.GetValue($Snapshot.Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $verified=$actual -ceq $Snapshot.PrivateCommand -and $key.GetValueKind($Snapshot.Name).ToString() -ceq $Snapshot.RegistryKind
+            $detail=if($verified){'The original startup registration and registry value type were restored.'}
+                else{'The restored startup registration could not be verified.'}
+        } else {
+            $current=Read-WinCareStartupTarget -Key $key -Name $Snapshot.Name
+            if ($current.PrivateCommand -cne $Snapshot.PrivateCommand -or $current.RegistryKind -cne $Snapshot.RegistryKind) {
+                throw 'The preview is stale. The startup registration changed.'
+            }
+            $key.DeleteValue($Snapshot.Name,$true)
+            $verified=$Snapshot.Name -notin $key.GetValueNames()
+            $detail=if($verified){'The current-user Run registration is absent. Its original value is retained for recovery.'}
+                else{'The startup registration is still present. Review its current state before continuing.'}
+        }
+        return [pscustomobject]@{Verified=$verified;Detail=$detail}
+    } finally { $key.Dispose() }
+}
+
+function Test-WinCareStartupRecovery {
+    param([object]$Snapshot)
+    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:StartupKey,$false)
+    if (-not $key) { throw 'The startup entry is no longer accessible.' }
+    try {
+        if ($Snapshot.Name -in $key.GetValueNames()) { throw 'Restore blocked because the startup name is already occupied.' }
+        if ($Snapshot.PrivateCommand -notmatch '^\s*(?:"(?<exe>[^"]+\.exe)"|(?<exe>[^\s"]+\.exe))(?:\s|$)') {
+            throw 'Select a startup recovery record with a verified local executable.'
+        }
+        $null=Resolve-WinCareLocalPath -Path ([Environment]::ExpandEnvironmentVariables($Matches.exe))
+    } finally { $key.Dispose() }
 }
 
 function Get-WinCareServiceRecord {
@@ -63,11 +136,21 @@ function Get-WinCareServiceRecord {
         ActionId=if(-not $protected -and $Service.Name -match '^[\w.-]{1,128}$'){'WinCare.Service.Restart'};ActionTarget=$Service.Name}
 }
 
+function Test-WinCareTaskOwner {
+    param([string]$Account)
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        if ($Account -in @($identity.Name,$identity.User.Value)) { return $true }
+        return $identity.Name -eq "$env:COMPUTERNAME\$env:USERNAME" -and $Account -in @($env:USERNAME,".\$env:USERNAME")
+    } finally { $identity.Dispose() }
+}
+
 function Get-WinCareTaskRecord {
     param([object]$Task)
     $protected=$Task.TaskPath.StartsWith('\Microsoft\',[StringComparison]::OrdinalIgnoreCase) -or
         $Task.Principal.UserId -match '(?i)^(SYSTEM|LOCAL SERVICE|NETWORK SERVICE|S-1-5-(18|19|20))$' -or
-        $Task.Principal.RunLevel -eq 'Highest' -or [bool]$Task.Principal.GroupId
+        $Task.Principal.RunLevel -ne 'Limited' -or [bool]$Task.Principal.GroupId -or $Task.Principal.LogonType -ne 'Interactive' -or
+        -not (Test-WinCareTaskOwner -Account $Task.Principal.UserId)
     $enabled=[bool]$Task.Settings.Enabled
     $triggers=@(foreach ($trigger in $Task.Triggers) {
         if ($trigger -isnot [Microsoft.Management.Infrastructure.CimInstance]) {continue}
@@ -86,8 +169,48 @@ function Get-WinCareTaskRecord {
     [pscustomobject]@{Kind='Scheduled task';Name=$Task.TaskName;State=[string]$Task.State;Detail=$Task.TaskPath
         Enabled=$enabled;PrincipalType=[string]$Task.Principal.LogonType;RunLevel=[string]$Task.Principal.RunLevel
         Triggers=$triggers;Actions=$actions
-        Protected=$protected;ActionId=if(-not $protected -and ($Task.TaskPath+$Task.TaskName) -match '^[^*?\[\]|\x00-\x1F]{1,220}$'){'WinCare.Task.Toggle'};
+        Protected=$protected;ActionId=if(-not $protected -and $Task.State -in @('Ready','Disabled') -and ($Task.TaskPath+$Task.TaskName) -match '^[^*?\[\]|\x00-\x1F]{1,220}$'){'WinCare.Task.Toggle'};
         ActionTarget=$Task.TaskPath+$Task.TaskName}
+}
+
+function Get-WinCareTaskTarget {
+    param([string]$Target,[switch]$Verify)
+    if ($Target -notmatch '^\\[^*?\[\]|\x00-\x1F]{1,219}$') { throw 'Select an exact scheduled task path and name.' }
+    $offset=$Target.LastIndexOf('\')
+    $path=$Target.Substring(0,$offset+1)
+    $name=$Target.Substring($offset+1)
+    if (-not $name) { throw 'Select an exact scheduled task path and name.' }
+    $tasks=@(Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop | Where-Object {$_.TaskName -ceq $name -and $_.TaskPath -ceq $path})
+    if ($tasks.Count -ne 1) { throw 'The task is no longer available.' }
+    $task=$tasks[0]
+    $record=Get-WinCareTaskRecord $task
+    if ($record.Protected -or (-not $Verify -and -not $record.ActionId)) {
+        throw 'Select a disabled or ready interactive task owned by the current user. Protected tasks are excluded.'
+    }
+    [xml]$xml=Export-ScheduledTask -InputObject $task -ErrorAction Stop
+    $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
+    $ns.AddNamespace('task',$xml.DocumentElement.NamespaceURI)
+    $enabled=$xml.SelectSingleNode('/task:Task/task:Settings/task:Enabled',$ns)
+    if ($enabled) { $null=$enabled.ParentNode.RemoveChild($enabled) }
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try { $hash=[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($xml.OuterXml))).Replace('-','') }
+    finally { $sha.Dispose() }
+    return [pscustomobject]@{Task=$task;Review=[pscustomobject]@{Name=$name;Path=$Target;Enabled=$record.Enabled;
+        ProposedEnabled=(-not $record.Enabled);DefinitionHash=$hash;Triggers=$record.Triggers;Actions=$record.Actions}}
+}
+
+function Set-WinCareTaskEnabled {
+    param([object]$Snapshot)
+    $target=Get-WinCareTaskTarget -Target $Snapshot.Path
+    if ($target.Review.Enabled -ne $Snapshot.Enabled -or $target.Review.DefinitionHash -cne $Snapshot.DefinitionHash) {
+        throw 'The preview is stale. The scheduled task changed.'
+    }
+    if ($Snapshot.ProposedEnabled) { $target.Task | Enable-ScheduledTask -ErrorAction Stop | Out-Null }
+    else { $target.Task | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
+    $after=(Get-WinCareTaskTarget -Target $Snapshot.Path -Verify).Review
+    $verified=$after.Enabled -eq $Snapshot.ProposedEnabled -and $after.DefinitionHash -ceq $Snapshot.DefinitionHash
+    $detail=if($verified){'The exact scheduled task enabled state was verified.'}else{'The scheduled task final state could not be verified.'}
+    return [pscustomobject]@{Verified=$verified;Detail=$detail}
 }
 
 function Get-WinCareManagementInventory {
@@ -155,7 +278,7 @@ function Get-WinCareProcessReview {
 }
 
 function Close-WinCareApplication {
-    param([object]$Snapshot)
+    param([object]$Snapshot,[switch]$Terminate)
     $fresh=Get-WinCareProcessReview -Target "$($Snapshot.ProcessId)|$($Snapshot.CreationUtc)"
     if ($fresh.Executable -ine $Snapshot.Executable -or -not $fresh.GracefulWindowAvailable) {
         throw 'The process observation is stale or the application no longer has a main window.'
@@ -168,8 +291,15 @@ function Close-WinCareApplication {
         $observed=[datetimeoffset]::Parse($fresh.CreationUtc).UtcDateTime
         $actual=$process.StartTime.ToUniversalTime()
         if ([Math]::Abs($actual.Ticks-$observed.Ticks) -gt 9 -or $process.SessionId -ne $current.SessionId -or
-            $process.MainModule.FileName -ine $fresh.Executable -or $process.HasExited) {
+            $process.MainModule.FileName -ine $fresh.Executable -or $process.HasExited -or $process.MainWindowHandle -eq [IntPtr]::Zero) {
             throw 'The process observation is stale or the application is outside the current interactive session.'
+        }
+        if ($Terminate) {
+            $process.Kill()
+            $exited=$process.WaitForExit(6000)
+            $detail=if($exited){'The exact process was terminated and its exit verified.'}
+                else{'The process exit could not be confirmed within six seconds.'}
+            return [pscustomobject]@{Verified=$exited;Detail=$detail;CloseRequested=$false}
         }
         $sent=$process.CloseMainWindow()
         $closed=$sent -and $process.WaitForExit(6000)
@@ -186,27 +316,23 @@ function Close-WinCareApplication {
 function Get-WinCareWindowsActionReview {
     param([string]$Id,[string]$Target)
     switch ($Id) {
-        'WinCare.Process.Close' {
+        {$_ -in @('WinCare.Process.Close','WinCare.Process.Terminate')} {
             $review=Get-WinCareProcessReview -Target $Target
             if (-not $review.GracefulWindowAvailable) { throw 'Select an eligible application that has a main window.' }
             return $review
         }
-        'WinCare.Process.Terminate' { return (Get-WinCareProcessReview -Target $Target) }
         'WinCare.Startup.Remove' {
-            if ($Target -notmatch '^[^|\\/\x00-\x1F]{1,180}$') { throw 'Select an exact current-user startup entry.' }
             $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:StartupKey,$false)
             try {
-                if (-not $key -or $Target -cnotin $key.GetValueNames()) { throw 'The startup entry is no longer present.' }
-                $record=Get-WinCareStartupRecord -Name $Target -Key $key
-                if (-not $record.ActionId) { throw 'The startup value type is unsupported.' }
-                return $record
+                return (Read-WinCareStartupTarget -Name $Target -Key $key)
             } finally { if($key){$key.Dispose()} }
         }
-        'WinCare.Settings.Preview' {
+        {$_ -in @('WinCare.Settings.Preview','WinCare.Settings.Extensions')} {
             $setting=$script:Settings | Where-Object {$_.Id -ceq $Target} | Select-Object -First 1
             if (-not $setting) { throw 'Select a supported Windows setting.' }
             $record=Get-WinCareSettingRecord -Setting $setting
             if (-not $record.ActionId) { throw 'The setting is unavailable on this build or has an unexpected value type.' }
+            if ($Id -ceq 'WinCare.Settings.Extensions' -and $record.ActionId -cne $Id) { throw 'Select the supported Explorer file extension preference.' }
             return $record
         }
         'WinCare.Service.Restart' {
@@ -221,22 +347,11 @@ function Get-WinCareWindowsActionReview {
             return $record
         }
         'WinCare.Task.Toggle' {
-            if ($Target -notmatch '^\\[^*?\[\]|\x00-\x1F]{1,219}$') { throw 'Select an exact scheduled task path and name.' }
-            $offset=$Target.LastIndexOf('\')
-            $path=$Target.Substring(0,$offset+1)
-            $name=$Target.Substring($offset+1)
-            $task=Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop | Where-Object {$_.TaskName -ceq $name -and $_.TaskPath -ceq $path}
-            if (@($task).Count -ne 1 -or -not $task) { throw 'The task is no longer available.' }
-            $record=Get-WinCareTaskRecord $task
-            if ($record.Protected) { throw 'A protected Windows task cannot be selected for change.' }
-            try {
-                $info=Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
-                $record | Add-Member -NotePropertyName LastResult -NotePropertyValue $info.LastTaskResult
-            } catch { $record | Add-Member -NotePropertyName LastResult -NotePropertyValue 'Unavailable' }
-            return $record
+            return (Get-WinCareTaskTarget -Target $Target).Review
         }
     }
     throw 'Select a registered Windows action.'
 }
 
-Export-ModuleMember -Function Get-WinCareManagementInventory,Get-WinCareWindowsActionReview,Close-WinCareApplication
+Export-ModuleMember -Function Get-WinCareManagementInventory,Get-WinCareWindowsActionReview,Close-WinCareApplication,
+    Set-WinCareStartupRegistration,Test-WinCareStartupRecovery,Set-WinCareTaskEnabled,Set-WinCareExtensionPreference

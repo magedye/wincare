@@ -20,7 +20,7 @@ try {
     if ($matches.Count -ne 1) { throw 'Unknown feature.' }
     $definition=$matches[0]
     if ($null -ne $ExportResponse) {
-        if ($definition.Route -in @('ActionPreview','ActionApply','CleanupReview') -or
+        if ($definition.Route -in @('ActionPreview','ActionApply','CleanupReview','TemporaryFiles') -or
             ($ExportResponse.result.PSObject.Properties['privateEvidence'] -and $ExportResponse.result.privateEvidence)) {
             throw 'This feature displays private target evidence in WinCare only.'
         }
@@ -171,6 +171,12 @@ try {
         $status=$data.Status
         $result=[pscustomobject]@{contractVersion='1.0';actionContractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
             dataQuality=if($status -eq 'Completed'){'Complete'}else{'Unavailable'};records=$data.Rows;coverage=@();privateEvidence=$data.Private}
+    } elseif ($definition.Route -eq 'TemporaryFiles') {
+        Import-Module (Join-Path $PSScriptRoot 'TempMaintenance.psm1') -DisableNameChecking -ErrorAction Stop
+        $rows=@(Get-WinCareUserTempCandidates)
+        $status=if(@($rows | Where-Object State -eq 'Partial').Count){'Partial'}else{'Completed'}
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
+            dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};records=$rows;coverage=@();privateEvidence=$true}
     } elseif ($definition.Route -eq 'CleanupReview') {
         Import-Module (Join-Path $PSScriptRoot 'WorkspaceCleanup.psm1') -DisableNameChecking -ErrorAction Stop
         $rows=@(Get-WinCareCleanupCandidates -Root $arguments.Root)

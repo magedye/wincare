@@ -1,5 +1,5 @@
 ﻿@{
-    Version = '4.2.0-rc.2'
+    Version = '4.2.0-rc.3'
     Items = @(
         @{ Id='readiness'; Name='Readiness'; Route='Readiness'; Input='None'; Seconds=45; Description='Check permissions and evidence sources.' }
         @{ Id='system'; Name='System health'; Route='System'; Input='None'; Seconds=20; Description='Review Windows uptime, available physical memory and local disk capacity.' }
@@ -23,18 +23,19 @@
         @{ Id='script-inspection'; Name='Inspect a local script'; Route='Inspect'; Input='Script'; Seconds=60; Description='Review inspection metadata for a selected text script. WinCare never executes or displays its contents.' }
         @{ Id='open-snapshot'; Name='Open Inspector report'; Route='OpenSnapshot'; Input='Json'; Seconds=60; Description='Open a saved Inspector JSON report, preserving its original view, scope and observation time.' }
         @{ Id='srum'; Name='SRUM import'; Route='Srum'; Input='Csv'; Seconds=60; Description='Review usage supplied by a local, previously exported SRUM CSV.' }
-        @{ Id='applications'; Name='Installed applications'; Route='Applications'; Input='None'; Seconds=45; Description='Review registered desktop applications and current-user AppX packages.' }
+        @{ Id='applications'; Name='Installed applications'; Route='Applications'; Input='None'; Seconds=45; Description='Inspect application registrations and review removal of eligible current-user MSI products.' }
         @{ Id='workspace'; Name='Storage and workspace'; Route='Workspace'; Input='Root'; Seconds=25; Description='Inspect a selected workspace for storage, developer caches and review candidates.' }
         @{ Id='project-packages'; Name='Project packages'; Route='ProjectPackages'; Input='Root'; Seconds=25; Description='Read declared Node and Python dependencies from supported manifests in a selected project root.' }
         @{ Id='report'; Name='Export new snapshot'; Route='Report'; Input='Folder'; Seconds=180; AutomationOnly=$true; Description='Collect a snapshot and save local HTML, JSON and CSV reports to the selected folder.' }
         @{ Id='compare'; Name='Compare snapshots'; Route='Compare'; Input='Pair'; Seconds=240; Description='Compare two comparable JSON snapshots up to 16 MiB each. Large reports may take several minutes.' }
         @{ Id='package'; Name='Engine verification'; Route='Package'; Input='None'; Seconds=45; Description='Verify the pinned LSDR engine and its distribution profile.' }
         @{ Id='management'; Name='Legacy management catalog'; Route='Management'; Input='None'; Seconds=15; Description='Review legacy customization and application management capabilities and their availability.' }
-        @{ Id='startup-items'; Name='Startup entries'; Route='Startup'; Input='None'; Seconds=30; Description='Review current-user startup registrations and local executable availability.' }
-        @{ Id='scheduled-tasks'; Name='Scheduled tasks'; Route='Tasks'; Input='None'; Seconds=40; Description='Review exact task identities, triggers and protection status.' }
+        @{ Id='startup-items'; Name='Startup entries'; Route='Startup'; Input='None'; Seconds=30; Description='Review, disable and restore eligible current-user Run registrations.' }
+        @{ Id='scheduled-tasks'; Name='Scheduled tasks'; Route='Tasks'; Input='None'; Seconds=40; Description='Review task identity and triggers, then enable or disable an eligible current-user task.' }
         @{ Id='windows-services'; Name='Windows services'; Route='Services'; Input='None'; Seconds=35; Description='Review service state and startup mode. Preview an eligible service to inspect its dependencies.' }
         @{ Id='cleanup-review'; Name='Cleanup review'; Route='CleanupReview'; Input='Root'; Seconds=30; Description='Find generated pytest cache and Python bytecode in the selected folder. Review individual files before quarantine, recovery or permanent removal.' }
-        @{ Id='windows-settings'; Name='Windows customization'; Route='Settings'; Input='None'; Seconds=20; Description='Review and preview supported Explorer and taskbar preferences for the current user.' }
+        @{ Id='temporary-files'; Name='Temporary files'; Route='TemporaryFiles'; Input='None'; Seconds=30; Description='Review individual .tmp files in the local user Temp folder after 48 hours. Permanent cleanup uses the verified LSDR engine.' }
+        @{ Id='windows-settings'; Name='Windows customization'; Route='Settings'; Input='None'; Seconds=20; Description='Review or change Explorer file extension visibility and inspect other supported preferences.' }
         @{ Id='maintenance'; Name='Maintenance and repair'; Route='Maintenance'; Input='None'; Seconds=40; Description='Review available LSDR remediation previews, permissions and recovery limitations.' }
         @{ Id='action-preview'; Name='Action preview'; Route='ActionPreview'; Input='ActionPair'; Seconds=45; Description='Review an exact target and the expected outcome. Only qualified actions can advance to approval.' }
         @{ Id='action-apply'; Name='Apply a reviewed action'; Route='ActionApply'; Input='ActionPair'; Seconds=60; Description='Confirm the reviewed action or enter its exact approval phrase when requested. A review can be used once within five minutes.' }

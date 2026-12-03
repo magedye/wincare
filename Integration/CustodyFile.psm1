@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking -ErrorAction Stop
 
 function Open-WinCareCustodyFile {
-    param([string]$Path,[switch]$Delete)
+    param([string]$Path,[switch]$Delete,[switch]$AllowMove)
     $path=Resolve-WinCareLocalPath -Path $Path
     $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
     if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS') { throw 'Select a custody file on a fixed local NTFS volume.' }
@@ -57,9 +57,10 @@ namespace WinCare {
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, ref byte delete, uint size);
 
-        public static SafeFileHandle Open(string path, bool forDeletion) {
+        public static SafeFileHandle Open(string path, bool forDeletion, bool allowMove) {
             const uint read = 0x80000000, delete = 0x00010000, openExisting = 3, openReparsePoint = 0x00200000;
-            var file = CreateFile(path, read | (forDeletion ? delete : 0), 0, IntPtr.Zero, openExisting, openReparsePoint, IntPtr.Zero);
+            const uint shareDelete = 4;
+            var file = CreateFile(path, read | (forDeletion ? delete : 0), allowMove ? shareDelete : 0, IntPtr.Zero, openExisting, openReparsePoint, IntPtr.Zero);
             if (file.IsInvalid) {
                 int error = Marshal.GetLastWin32Error();
                 file.Dispose();
@@ -122,7 +123,7 @@ namespace WinCare {
 }
 '@
     }
-    return [WinCare.CustodyFile]::Open($path,$Delete.IsPresent)
+    return [WinCare.CustodyFile]::Open($path,$Delete.IsPresent,$AllowMove.IsPresent)
 }
 
 Export-ModuleMember -Function Open-WinCareCustodyFile

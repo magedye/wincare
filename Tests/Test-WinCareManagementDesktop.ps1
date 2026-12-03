@@ -1,7 +1,8 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$FixtureRoot,[string]$EngineRoot,
-    [string]$BytecodeFixture,[switch]$IncludeProcessFixture,[switch]$Focused)
+    [string]$BytecodeFixture,[switch]$IncludeProcessFixture,[switch]$Focused,[switch]$HostFixtures,
+    [switch]$HostOnly,[switch]$VerifyFileExtensions,[switch]$TempFixture,[switch]$MsiFixture)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
@@ -43,8 +44,12 @@ $nav=$window.FindName('Navigation')
 $viewResults=$window.FindName('Results')
 $inputBox=$window.FindName('Input')
 $otherBox=$window.FindName('Other')
-$state=@{Cursor=0;Waiting=$false;Completed=$false;Error=$null;Plan=$null;Recovery=$null;Process=$null}
+$state=@{Cursor=0;Waiting=$false;Completed=$false;Error=$null;Plan=$null;Recovery=$null;Process=$null;
+    ForcedProcess=$null;TaskCreated=$false;StartupCreated=$false;ExtensionApplyStarted=$false;
+    ExtensionRestored=$false;FallbackRecovery=$false;RemovedAllocation=$null}
+$state.InstallerFixture=$null
 $watch=[Diagnostics.Stopwatch]::StartNew()
+$budgetSeconds=if ($HostFixtures -and ($MsiFixture -or $TempFixture)) { 600 } else { 420 }
 $checked=[Collections.Generic.List[object]]::new()
 $progress=Join-Path $fixture 'gui-progress.jsonl'
 $go={
@@ -213,7 +218,7 @@ if (-not $Focused) {
         $null=New-Item -ItemType Junction -Path $alias -Target $project
         & $go 'cleanup-review'; $inputBox.Text=$alias; & $click
     };After={if ((Get-FileHash -LiteralPath $candidate).Hash -ne $candidateHash) {throw 'Reparse refusal changed the source.'}}})
-    $steps.Add(@{Name='Read current Explorer preferences';Before={& $go 'windows-settings'; & $click};After={& $row 'Show file extensions'}})
+    $steps.Add(@{Name='Read current Explorer preferences';Before={& $go 'windows-settings'; & $click};After={& $row 'Show hidden files'}})
     $steps.Add(@{Name='Preview a Windows preference with no execution path';Before={& $click 'PreviewAction'};After={
         if ($viewResults.SelectedItem.State -ne 'Preview only' -or $viewResults.SelectedItem.Raw.PlanId) {throw 'Unqualified preference can be applied.'}
     }})
@@ -230,19 +235,23 @@ if (-not $Focused) {
         }
     }})
 }
+if ($HostOnly) { $steps.Clear() }
 
-if ($IncludeProcessFixture) {
+if ($IncludeProcessFixture -or $HostFixtures) {
     $processFixture=Join-Path $fixture 'WinCareProcessFixture.exe'
     Add-Type -Language CSharp -OutputType WindowsApplication -OutputAssembly $processFixture -ReferencedAssemblies 'System.Windows.Forms' -TypeDefinition @'
 using System;
 using System.Windows.Forms;
 public static class WinCareProcessFixture {
     [STAThread]
-    public static void Main() {
+    public static void Main(string[] args) {
+        if (args.Length == 1 && args[0] == "--exit") return;
         Application.Run(new Form { Text = "WinCare disposable process fixture", Width = 380, Height = 150 });
     }
 }
 '@
+}
+if ($IncludeProcessFixture) {
     $steps.Add(@{Name='Find a disposable graphical application through the actual shared process inventory';Statuses=@('Completed','Partial');Before={
         $state.Process=Start-Process -FilePath $processFixture -PassThru
         if (-not $state.Process.WaitForInputIdle(8000)) { throw 'The task-owned test application did not start.' }
@@ -274,12 +283,258 @@ public static class WinCareProcessFixture {
     }})
 }
 
+if ($HostFixtures) {
+    $fixtureId=[guid]::NewGuid().ToString('N')
+    $startupName="WinCare-StartupFixture-$fixtureId"
+    $taskName="WinCare-TaskFixture-$fixtureId"
+    $startupKey='Software\Microsoft\Windows\CurrentVersion\Run'
+    $startupCommand='"'+$processFixture+'" --exit'
+    $readStartup={
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupKey,$false)
+        try {
+            if ($key -and $startupName -cin $key.GetValueNames()) {
+                [pscustomobject]@{Value=$key.GetValue($startupName);Kind=$key.GetValueKind($startupName)}
+            }
+        } finally { if($key){$key.Dispose()} }
+    }.GetNewClosure()
+    $selectHistory={
+        param([string]$Reference)
+        $viewResults.SelectedItem=$viewResults.Items | Where-Object {
+            $_.State -eq 'Verified' -and $_.Raw.Reference -ceq $Reference
+        } | Select-Object -First 1
+        if (-not $viewResults.SelectedItem) { throw 'The audited result was not displayed.' }
+    }.GetNewClosure()
+    $steps.Add(@{Name='Find the task-owned current-user startup registration';Before={
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupKey,$true)
+        try {
+            if (-not $key -or $startupName -in $key.GetValueNames()) {throw 'Cannot create the unique startup fixture.'}
+            $key.SetValue($startupName,$startupCommand,[Microsoft.Win32.RegistryValueKind]::ExpandString)
+            $state.StartupCreated=$true
+        } finally {if($key){$key.Dispose()}}
+        & $go 'startup-items'; & $click
+    };After={
+        & $row $startupName 'Verified local executable'
+    }})
+    $steps.Add(@{Name='Review startup disablement without exposing its command';Before={& $click 'PreviewAction'};After={
+        $state.StartupPlan=$viewResults.SelectedItem.Raw
+        if ($state.StartupPlan.Target.PSObject.Properties['PrivateCommand'] -or
+            $window.FindName('Evidence').Text -match '\-\-exit' -or -not $state.StartupPlan.PlanId -or
+            (& $readStartup).Value -cne $startupCommand) { throw 'Startup review failed or exposed arguments.' }
+    }})
+    $steps.Add(@{Name='Disable exactly one startup registration after approval';Before={
+        & $apply $state.StartupPlan.PlanId $state.StartupPlan.ApproveText
+    };After={
+        $state.StartupRecovery=$viewResults.SelectedItem.Raw.RecoveryId
+        if ((& $readStartup) -or -not $state.StartupRecovery) { throw 'Startup disablement was not verified.' }
+    }})
+    $steps.Add(@{Name='Open the audited startup recovery';Before={& $go 'action-history'; & $click};After={
+        & $selectHistory $state.StartupRecovery
+    }})
+    $steps.Add(@{Name='Refuse startup recovery over a replacement value';Status='Blocked';Before={
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupKey,$true)
+        try { $key.SetValue($startupName,$startupCommand,[Microsoft.Win32.RegistryValueKind]::String) } finally { $key.Dispose() }
+        & $click 'PreviewAction'
+    };After={
+        if ((& $readStartup).Kind -ne 'String') { throw 'The replacement startup registration was overwritten.' }
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupKey,$true)
+        try { $key.DeleteValue($startupName) } finally { $key.Dispose() }
+    }})
+    $steps.Add(@{Name='Reopen the original protected startup recovery';Before={& $go 'action-history'; & $click};After={
+        & $selectHistory $state.StartupRecovery
+    }})
+    $steps.Add(@{Name='Review startup restoration';Before={& $click 'PreviewAction'};After={
+        $state.StartupRestore=$viewResults.SelectedItem.Raw
+        if ($state.StartupRestore.ActionId -cne 'WinCare.Startup.Restore' -or (& $readStartup)) { throw 'Invalid restoration review.' }
+    }})
+    $steps.Add(@{Name='Restore the precise startup command and original value type';Before={
+        & $apply $state.StartupRestore.PlanId $state.StartupRestore.ApproveText
+    };After={
+        $actual=& $readStartup
+        if ($actual.Value -cne $startupCommand -or $actual.Kind -ne 'ExpandString') { throw 'The registry value or type did not match.' }
+    }})
+    $steps.Add(@{Name='Discover one trigger-free current-user scheduled task';Before={
+        $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+        try {$principal=New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited} finally {$identity.Dispose()}
+        $action=New-ScheduledTaskAction -Execute $processFixture -Argument '--exit'
+        $null=Register-ScheduledTask -TaskPath '\' -TaskName $taskName -Action $action -Principal $principal -Description $fixtureId
+        $state.TaskCreated=$true
+        & $go 'scheduled-tasks'; & $click
+    };After={& $row $taskName 'Ready'}})
+    $steps.Add(@{Name='Review the exact scheduled task and proposed state';Before={& $click 'PreviewAction'};After={
+        $state.TaskPlan=$viewResults.SelectedItem.Raw
+        if ($state.TaskPlan.Target.Path -cne "\$taskName" -or -not $state.TaskPlan.Target.Enabled -or
+            $state.TaskPlan.Target.ProposedEnabled) { throw 'The scheduled task review did not bind the proposed change.' }
+    }})
+    $steps.Add(@{Name='Disable the exact scheduled task';Before={
+        & $apply $state.TaskPlan.PlanId $state.TaskPlan.ApproveText
+    };After={
+        if ((Get-ScheduledTask -TaskPath '\' -TaskName $taskName).Settings.Enabled) { throw 'The task was not disabled.' }
+        $state.TaskRecovery=$viewResults.SelectedItem.Raw.RecoveryId
+    }})
+    $steps.Add(@{Name='Find the audited scheduled task recovery';Before={& $go 'action-history'; & $click};After={
+        & $selectHistory $state.TaskRecovery
+    }})
+    $steps.Add(@{Name='Review restoration of the prior scheduled task state';Before={& $click 'PreviewAction'};After={
+        $state.TaskRestore=$viewResults.SelectedItem.Raw
+        if ($state.TaskRestore.ActionId -cne 'WinCare.Task.Restore' -or -not $state.TaskRestore.Target.ProposedEnabled) {throw 'Task recovery did not bind the original state.'}
+    }})
+    $steps.Add(@{Name='Re-enable the exact scheduled task through recovery';Before={
+        & $apply $state.TaskRestore.PlanId $state.TaskRestore.ApproveText
+    };After={
+        if (-not (Get-ScheduledTask -TaskPath '\' -TaskName $taskName).Settings.Enabled) { throw 'The task was not restored.' }
+    }})
+    $steps.Add(@{Name='Reject a task wildcard before a review can mutate multiple tasks';Status='Blocked';Before={
+        & $go 'action-preview'; $inputBox.Text='WinCare.Task.Toggle'; $otherBox.Text='\WinCare-*'; & $click
+    };After={}})
+    $steps.Add(@{Name='Find the exact test application in the shared inventory';Statuses=@('Completed','Partial');Before={
+        $state.ForcedProcess=Start-Process -FilePath $processFixture -PassThru
+        if (-not $state.ForcedProcess.WaitForInputIdle(8000)) { throw 'The task application did not start.' }
+        & $go 'inventory'; $window.Tag.Options.Source.SelectedItem='Processes'; & $click
+    };After={
+        $viewResults.SelectedItem=$viewResults.Items | Where-Object {$_.Kind -eq 'Process' -and $_.Raw.ProcessId -eq $state.ForcedProcess.Id} | Select-Object -First 1
+        if (-not $viewResults.SelectedItem) { throw 'The fixture process was missing from inventory.' }
+    }})
+    $steps.Add(@{Name='Review explicit termination of the exact disposable application';Before={& $click 'PreviewTerminate'};After={
+        $state.Terminate=$viewResults.SelectedItem.Raw
+        if ($state.Terminate.ActionId -cne 'WinCare.Process.Terminate' -or $state.Terminate.Target.ProcessId -ne $state.ForcedProcess.Id -or
+            $state.Terminate.ConfirmWithButton -or $state.ForcedProcess.HasExited) { throw 'The termination review was unsafe.' }
+        & $click 'PrepareApproval'
+    }})
+    $steps.Add(@{Name='Reject termination without exact authorization';Status='Blocked';Before={& $click};After={
+        if ($state.ForcedProcess.HasExited) { throw 'The fixture exited without authorization.' }
+    }})
+    $steps.Add(@{Name='Terminate the approved test process and verify its exit';Before={
+        & $apply $state.Terminate.PlanId $state.Terminate.ApproveText
+    };After={
+        if (-not $state.ForcedProcess.HasExited -or -not $viewResults.SelectedItem.Raw.Verified) { throw 'The test process exit was not verified.' }
+    }})
+}
+
+if ($VerifyFileExtensions) {
+    $extensionKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    $steps.Add(@{Name='Confirm the explicitly approved original Explorer value';Before={& $go 'windows-settings'; & $click};After={
+        & $row 'Show file extensions'
+        if ($viewResults.SelectedItem.Raw.CurrentValue -ne 0) { throw 'The approved original value must be 0.' }
+    }})
+    $steps.Add(@{Name='Preview the approved change from HideFileExt 0 to 1';Before={& $click 'PreviewAction'};After={
+        $plan=$viewResults.SelectedItem.Raw
+        if ($plan.ActionId -cne 'WinCare.Settings.Extensions' -or $plan.Target.CurrentValue -ne 0 -or $plan.Target.ProposedValue -ne 1) {
+            throw 'The proposed change was outside owner approval.'
+        }
+    }})
+    $steps.Add(@{Name='Apply the approved setting once and verify it';Before={
+        $state.ExtensionApplyStarted=$true
+        & $click 'PrepareApproval'; & $click
+    };After={
+        if ((Get-ItemPropertyValue -LiteralPath $extensionKey -Name HideFileExt) -ne 1) { throw 'The exact setting did not change to 1.' }
+    }})
+    $steps.Add(@{Name='Review immediate restoration of HideFileExt to 0';Before={& $click 'PreviewAction'};After={
+        $plan=$viewResults.SelectedItem.Raw
+        if ($plan.ActionId -cne 'WinCare.Settings.RestoreExtensions' -or $plan.Target.CurrentValue -ne 1 -or $plan.Target.ProposedValue -ne 0) {
+            throw 'The recovery review did not match the approved original setting.'
+        }
+    }})
+    $steps.Add(@{Name='Restore and independently verify the original Explorer preference';Before={
+        & $click 'PrepareApproval'; & $click
+    };After={
+        if ((Get-ItemPropertyValue -LiteralPath $extensionKey -Name HideFileExt) -ne 0) { throw 'The original setting was not restored.' }
+        $state.ExtensionRestored=$true
+    }})
+}
+
+if ($TempFixture) {
+    $tempRoot=Resolve-WinCareLocalPath -Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp') -Directory
+    $testId=[guid]::NewGuid().ToString('N')
+    $expiredTemp=Join-Path $tempRoot "WinCare-Expired-$testId.tmp"
+    $freshTemp=Join-Path $tempRoot "WinCare-Fresh-$testId.tmp"
+    $steps.Add(@{Name='Open the temporary file view and select only the expired fixture';Statuses=@('Completed','Partial');Before={
+        foreach($file in @($expiredTemp,$freshTemp)) {
+            $stream=[IO.File]::Open($file,[IO.FileMode]::CreateNew)
+            try {$stream.WriteByte(65);$stream.SetLength(32768)} finally {$stream.Dispose()}
+        }
+        [IO.File]::SetLastWriteTimeUtc($expiredTemp,[datetime]::UtcNow.AddDays(-3))
+        & $go 'temporary-files'; & $click
+    };After={& $row ([IO.Path]::GetFileName($expiredTemp)) 'Review'}})
+    $steps.Add(@{Name='Preview exact temporary cleanup with an allocated byte count';Before={& $click 'PreviewAction'};After={
+        $state.TempPlan=$viewResults.SelectedItem.Raw
+        if ($state.TempPlan.Target.Path -cne $expiredTemp -or $state.TempPlan.Target.AllocatedBytes -le 0 -or
+            -not (Test-Path -LiteralPath $expiredTemp)) { throw 'The cleanup preview did not preserve or bind the file.' }
+    }})
+    $steps.Add(@{Name='Reject temporary cleanup without its exact approval';Status='Blocked';Before={
+        & $apply $state.TempPlan.PlanId 'APPROVE wrong'
+    };After={if (-not (Test-Path -LiteralPath $expiredTemp)) { throw 'The unapproved file was removed.' }}})
+    $steps.Add(@{Name='Execute the pinned LSDR temp cleanup on the exact approved fixture';Before={
+        & $apply $state.TempPlan.PlanId $state.TempPlan.ApproveText
+    };After={
+        $outcome=$viewResults.SelectedItem.Raw
+        if (-not $outcome.Verified -or $outcome.RemovedAllocationBytes -ne $state.TempPlan.Target.AllocatedBytes -or
+            (Test-Path -LiteralPath $expiredTemp) -or ([IO.FileInfo]::new($freshTemp)).Length -ne 32768 -or
+            $outcome.Detail -notlike 'LSDR removed*') { throw 'LSDR did not verify the exact isolated deletion.' }
+        $state.TempAllocation=$outcome.RemovedAllocationBytes
+    }})
+    $steps.Add(@{Name='Reject cleanup of a recently generated temporary file';Status='Blocked';Before={
+        & $go 'action-preview'; $inputBox.Text='WinCare.Temp.Clean'; $otherBox.Text=$freshTemp; & $click
+    };After={if(-not (Test-Path -LiteralPath $freshTemp)){throw 'The fresh temporary file was lost.'}}})
+    $steps.Add(@{Name='Verify the LSDR and shell audit outcomes in the unified history';Before={& $go 'action-history'; & $click};After={
+        $related=@($viewResults.Items | Where-Object {$_.Raw.Reference -eq $state.TempPlan.PlanId})
+        if (-not ($related | Where-Object {$_.Name -eq 'Remediation:LSDR.REM.ClearSafeTempFiles' -and $_.State -eq 'Completed'}) -or
+            -not ($related | Where-Object {$_.Name -eq 'WinCare.Temp.Clean' -and $_.State -eq 'Verified'})) {
+            throw 'The independent engine and shell audit entries were not found.'
+        }
+    }})
+}
+
+if ($MsiFixture) {
+    $installer=Join-Path ([Environment]::SystemDirectory) 'msiexec.exe'
+    $stageInstaller={
+        param([object]$PackageFixture)
+        $arguments='/i "{0}" ALLUSERS=2 MSIINSTALLPERUSER=1 /qn /norestart /l*v "{1}"' -f $PackageFixture.Path,(Join-Path $fixture 'msi-install.log')
+        $process=Start-Process -FilePath $installer -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        try {
+            if (-not $process.WaitForExit(30000) -or $process.ExitCode -ne 0 -or
+                (Get-ItemPropertyValue -LiteralPath $PackageFixture.RegistryPath -Name Marker) -cne $PackageFixture.Marker) {
+                throw 'The disposable current-user application was not installed.'
+            }
+        } finally { $process.Dispose() }
+    }.GetNewClosure()
+    $steps.Add(@{Name='Find the disposable current-user application in the unified GUI';Statuses=@('Completed','Partial');Before={
+        $state.InstallerFixture=& (Join-Path $PSScriptRoot 'New-WinCareMsiFixture.ps1') -FixtureRoot $fixture
+        & $stageInstaller $state.InstallerFixture
+        & $go 'applications'; & $click
+    };After={
+        & $row $state.InstallerFixture.Name 'Current user'
+        if ($viewResults.SelectedItem.Raw.ActionTarget -cne $state.InstallerFixture.ProductCode) { throw 'The wrong MSI product was selected.' }
+    }})
+    $steps.Add(@{Name='Review the exact local Windows Installer product';Before={& $click 'PreviewAction'};After={
+        $state.MsiPlan=$viewResults.SelectedItem.Raw
+        if ($state.MsiPlan.ActionId -cne 'WinCare.App.RemoveMsi' -or $state.MsiPlan.Target.ProductCode -cne $state.InstallerFixture.ProductCode -or
+            -not (Test-Path -LiteralPath $state.InstallerFixture.RegistryPath)) { throw 'Uninstall preview was incomplete.' }
+    }})
+    $steps.Add(@{Name='Reject Windows Installer removal before exact approval';Status='Blocked';Before={
+        & $apply $state.MsiPlan.PlanId 'APPROVE wrong'
+    };After={if (-not (Test-Path -LiteralPath $state.InstallerFixture.RegistryPath)) { throw 'MSI was removed without approval.' }}})
+    $steps.Add(@{Name='Uninstall the approved MSI and verify its absence';Before={
+        & $apply $state.MsiPlan.PlanId $state.MsiPlan.ApproveText
+    };After={
+        if (-not $viewResults.SelectedItem.Raw.Verified -or (Test-Path -LiteralPath $state.InstallerFixture.RegistryPath)) {
+            throw 'Exact MSI uninstall was not verified.'
+        }
+    }})
+    $steps.Add(@{Name='Reject a stale reference to the removed MSI';Status='Blocked';Before={
+        & $go 'action-preview'; $inputBox.Text='WinCare.App.RemoveMsi'; $otherBox.Text=$state.InstallerFixture.ProductCode; & $click
+    };After={}})
+    $steps.Add(@{Name='Verify the original MSI can reinstall the fixture';Statuses=@('Completed','Partial');Before={
+        & $stageInstaller $state.InstallerFixture
+        & $go 'applications'; & $click
+    };After={& $row $state.InstallerFixture.Name 'Current user'}})
+}
+
 $timer=[Windows.Threading.DispatcherTimer]::new()
 $timer.Interval=[timespan]::FromMilliseconds(100)
 $window.Add_ContentRendered({ $timer.Start() }.GetNewClosure())
 $timer.Add_Tick({
     try {
-        if ($watch.Elapsed.TotalSeconds -gt 420) {throw 'Management desktop workflow exceeded its time budget.'}
+        if ($watch.Elapsed.TotalSeconds -gt $budgetSeconds) {throw 'Management desktop workflow exceeded its time budget.'}
         if ($state.Cursor -ge $steps.Count) {
             $state.Completed=$true;$timer.Stop();$window.Close();return
         }
@@ -311,11 +566,48 @@ $timer.Add_Tick({
 }.GetNewClosure())
 try { $null=$window.ShowDialog() }
 finally {
-    if ($state.Process) {
-        if (-not $state.Process.HasExited) { $null=$state.Process.CloseMainWindow(); $null=$state.Process.WaitForExit(1000) }
-        $state.Process.Dispose()
+    if ($state.ExtensionApplyStarted -and -not $state.ExtensionRestored) {
+        $actual=Get-ItemPropertyValue -LiteralPath $extensionKey -Name HideFileExt
+        if ($actual -eq 1) {
+            Set-ItemProperty -LiteralPath $extensionKey -Name HideFileExt -Value 0
+            $state.FallbackRecovery=$true
+        }
+        if ((Get-ItemPropertyValue -LiteralPath $extensionKey -Name HideFileExt) -ne 0) {
+            $state.Error='The approved original Explorer value could not be restored.'
+            $state.Completed=$false
+        }
+    }
+    foreach($process in @($state.Process,$state.ForcedProcess) | Where-Object {$_}) {
+        if (-not $process.HasExited) { $null=$process.CloseMainWindow(); $null=$process.WaitForExit(1000) }
+        $process.Dispose()
+    }
+    if ($state.TaskCreated) {
+        $task=Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
+        if ($task -and $task.Description -ceq $fixtureId) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }
+        if (Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue) { throw 'The owned task fixture was not removed.' }
+    }
+    if ($state.StartupCreated -and (& $readStartup)) {
+        if ((& $readStartup).Value -cne $startupCommand) { throw 'An unrecognized startup value occupied the fixture name.' }
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupKey,$true)
+        try { $key.DeleteValue($startupName) } finally { $key.Dispose() }
+        if (& $readStartup) { throw 'The owned startup fixture was not removed.' }
+    }
+    if ($TempFixture) {
+        foreach($file in @($expiredTemp,$freshTemp)) {
+            if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::Delete((Resolve-WinCareLocalPath -Path $file)) }
+        }
+    }
+    if ($state.InstallerFixture -and (Test-Path -LiteralPath $state.InstallerFixture.RegistryPath)) {
+        $arguments='/x {0} /qn /norestart /l*v "{1}"' -f $state.InstallerFixture.ProductCode,(Join-Path $fixture 'msi-cleanup.log')
+        $process=Start-Process -FilePath $installer -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        try {
+            if (-not $process.WaitForExit(30000) -or $process.ExitCode -ne 0 -or
+                (Test-Path -LiteralPath $state.InstallerFixture.RegistryPath)) { throw 'The disposable MSI could not be removed after testing.' }
+        } finally { $process.Dispose() }
     }
 }
 [pscustomobject]@{Passed=$state.Completed;Error=$state.Error;Steps=$checked.ToArray();Policy=(Get-ExecutionPolicy).ToString();
-    RemovedAllocationBytes=$state.RemovedAllocation;ElapsedMs=$watch.ElapsedMilliseconds} | ConvertTo-Json -Depth 5
+    RemovedAllocationBytes=$state.RemovedAllocation;ExtensionRestored=$state.ExtensionRestored;FallbackRecovery=$state.FallbackRecovery;
+    TempRemovedAllocationBytes=$state['TempAllocation'];
+    ElapsedMs=$watch.ElapsedMilliseconds} | ConvertTo-Json -Depth 5
 if (-not $state.Completed) { exit 1 }
