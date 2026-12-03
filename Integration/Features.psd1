@@ -1,5 +1,5 @@
 ﻿@{
-    Version = '4.1.0-rc.2'
+    Version = '4.1.0-rc.3'
     Items = @(
         @{ Id='readiness'; Name='Readiness'; Route='Readiness'; Input='None'; Seconds=45; Description='Check permissions and evidence sources.' }
         @{ Id='system'; Name='System health'; Route='System'; Input='None'; Seconds=20; Description='Review Windows uptime, available physical memory and local disk capacity.' }
@@ -15,7 +15,7 @@
         @{ Id='workspace'; Name='Storage and workspace'; Route='Workspace'; Input='Root'; Seconds=25; Description='Inspect a selected workspace for storage, developer caches and review candidates.' }
         @{ Id='report'; Name='Export report'; Route='Report'; Input='Folder'; Seconds=180; Description='Collect a snapshot and save local HTML, JSON and CSV reports to the selected folder.' }
         @{ Id='compare'; Name='Compare snapshots'; Route='Compare'; Input='Pair'; Seconds=240; Description='Compare two comparable JSON snapshots up to 16 MiB each. Large reports may take several minutes.' }
-        @{ Id='package'; Name='Engine verification'; Route='Package'; Input='None'; Seconds=45; Description='Verify the pinned LSDR engine and trusted signatures.' }
+        @{ Id='package'; Name='Engine verification'; Route='Package'; Input='None'; Seconds=45; Description='Verify the pinned LSDR engine and its distribution profile.' }
         @{ Id='management'; Name='Management catalog'; Route='Management'; Input='None'; Seconds=15; Description='Review legacy customization and application management capabilities and their availability.' }
     )
 }

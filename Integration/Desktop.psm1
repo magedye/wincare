@@ -29,7 +29,7 @@ function ConvertTo-WinCareRows {
     param([object]$Response)
     if ($null -eq $Response.result) { return }
     if ($Response.feature -eq 'package') {
-        foreach ($name in @('Release','Contract','InspectorSchema','HashStatus','SignatureStatus','AllSignedReady')) {
+        foreach ($name in @('Release','Profile','Contract','InspectorSchema','HashStatus','SignatureStatus','AllSignedReady')) {
             [pscustomobject]@{Kind='Package';Name=$name;Source='LSDR';State=[string]$Response.result.$name;Detail=$null;Raw=$Response.result}
         }
         return

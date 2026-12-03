@@ -2,14 +2,17 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$LsdrZip,
-    [Parameter(Mandatory)][string]$OutputDirectory
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [ValidateSet('Standard','Signed')][string]$Profile='Standard',
+    [ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SignerThumbprint='64151D531E7D16326C56788BA665C7B413563AC4'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Import-Module (Join-Path $root 'Integration/Engine.psm1') -DisableNameChecking
 $zip=Resolve-WinCareLocalPath -Path $LsdrZip
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '2FEB520AB6B6F11098F05565DDEE3CA8C26CDD84541F342B46BE2A29909E1099') { throw 'The LSDR ZIP does not match the RC5 pin.' }
+$pin=Get-WinCareEnginePin -Profile $Profile
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $pin.ZipSha256) { throw "The LSDR ZIP does not match the $Profile pin." }
 $output=Resolve-WinCareLocalPath -Path $OutputDirectory -Directory
 if ($output.TrimEnd('\').StartsWith($root.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -or $output.TrimEnd('\') -eq $root.TrimEnd('\')) {
     throw 'Choose an output directory outside the source checkout.'
@@ -19,9 +22,12 @@ if ($LASTEXITCODE -ne 0 -or $dirty.Count) { throw 'Build from a clean source che
 $commit=[string](& git -C $root rev-parse HEAD)
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$') { throw 'Cannot identify the source commit.' }
 $catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Integration/Features.psd1')
-$certificate=Get-Item -LiteralPath 'Cert:\CurrentUser\My\64151D531E7D16326C56788BA665C7B413563AC4'
-if (-not $certificate.HasPrivateKey) { throw 'The reviewed local signer is unavailable.' }
-$leaf='WinCare-'+$catalog.Version
+$certificate=$null
+if ($Profile -eq 'Signed') {
+    $certificate=Get-Item -LiteralPath (Join-Path 'Cert:\CurrentUser\My' $SignerThumbprint)
+    if (-not $certificate.HasPrivateKey) { throw 'The selected local signer is unavailable.' }
+}
+$leaf='WinCare-'+$catalog.Version+'-'+$Profile
 $stage=Join-Path $output $leaf
 $artifact=Join-Path $output ($leaf+'.zip')
 $receipt=Join-Path $output ($leaf+'.json')
@@ -31,23 +37,33 @@ foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','R
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
 Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
-$shellScripts=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object Extension -in @('.ps1','.psm1','.psd1'))
-foreach ($script in $shellScripts) {
-    $signature=Set-AuthenticodeSignature -LiteralPath $script.FullName -Certificate $certificate -HashAlgorithm SHA256
-    if ($signature.Status -ne 'Valid') { throw ('Signing failed: '+$script.Name) }
+$signedScriptCount=0
+if ($Profile -eq 'Signed') {
+    $adapter=Join-Path $stage 'Integration/Engine.psm1'
+    $source=[IO.File]::ReadAllText($adapter)
+    $marker='$script:DistributionProfile = ''Standard'''
+    if ([regex]::Matches($source,[regex]::Escape($marker)).Count -ne 1) { throw 'Cannot bind the Signed runtime profile.' }
+    $source=$source.Replace($marker,'$script:DistributionProfile = ''Signed''')
+    [IO.File]::WriteAllText($adapter,$source,[Text.UTF8Encoding]::new($true))
+    foreach ($script in @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object Extension -in @('.ps1','.psm1','.psd1'))) {
+        $signature=Set-AuthenticodeSignature -LiteralPath $script.FullName -Certificate $certificate -HashAlgorithm SHA256
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $SignerThumbprint) { throw ('Signing failed: '+$script.Name) }
+        $signedScriptCount++
+    }
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $engine=Join-Path $stage 'Engine/LSDR'
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$engine)
-$engineProof=Confirm-WinCareEngine -EngineRoot $engine
+$engineProof=Confirm-WinCareEngine -EngineRoot $engine -Profile $Profile
+$signer=if ($certificate) { $certificate.Thumbprint } else { $null }
 $files=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
     [pscustomobject]@{path=$_.FullName.Substring($stage.Length+1).Replace('\','/');sizeBytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
 })
 $manifest=[ordered]@{
     schemaVersion='1.0';productVersion=$catalog.Version;sourceCommit=$commit;sourceTreeDirty=$false
-    engineRelease=$engineProof.Release;engineSourceCommit='8da1774b19b9e15612cba1bf5549d28e2236cd1c'
-    engineZipSha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash;signerThumbprint=$certificate.Thumbprint
-    shellSignedScripts=$shellScripts.Count;signingState='SignedLocally';distribution='PublicPrerelease'
+    profile=$Profile;engineRelease=$engineProof.Release;engineSourceCommit=$engineProof.SourceCommit
+    engineZipSha256=$pin.ZipSha256;signerThumbprint=$signer
+    shellSignedScripts=$signedScriptCount;signingState=if($certificate){'SignedLocally'}else{'UnsignedBuild'};distribution='PublicPrerelease'
     builtAtUtc=[datetime]::UtcNow.ToString('o');files=$files
 }
 $packageManifest=Join-Path $stage 'WINCARE-MANIFEST.json'
@@ -56,7 +72,7 @@ $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $packageManifest 
 $summary=[ordered]@{
     artifact=$artifact;sha256=(Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
     manifestSha256=(Get-FileHash -LiteralPath $packageManifest -Algorithm SHA256).Hash;fileCount=$files.Count+1
-    sourceCommit=$commit;release=$catalog.Version;signerThumbprint=$certificate.Thumbprint;distribution=$manifest.distribution
+    sourceCommit=$commit;release=$catalog.Version;profile=$Profile;signerThumbprint=$signer;distribution=$manifest.distribution
 }
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $receipt -Encoding UTF8
 [pscustomobject]$summary

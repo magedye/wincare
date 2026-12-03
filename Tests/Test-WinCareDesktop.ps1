@@ -1,9 +1,9 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$EngineRoot)
+param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$EngineRoot,[ValidateSet('Standard','Signed')][string]$Profile='Standard')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if ((Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
+if ($Profile -eq 'Signed' -and (Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'STA is required.' }
 $watch=[Diagnostics.Stopwatch]::StartNew()
 Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking

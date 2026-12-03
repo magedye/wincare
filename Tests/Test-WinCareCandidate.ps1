@@ -1,12 +1,13 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$FixtureRoot)
+param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$FixtureRoot,[ValidateSet('Standard','Signed')][string]$Profile='Standard')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if ((Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
+if ($Profile -eq 'Signed' -and (Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
 $root=(Resolve-Path -LiteralPath $AppRoot).Path.TrimEnd('\')
 $engine=Join-Path $root 'Engine/LSDR'
 $manifest=Get-Content -LiteralPath (Join-Path $root 'WINCARE-MANIFEST.json') -Raw | ConvertFrom-Json
+if ($manifest.profile -ne $Profile) { throw 'Expected package profile differs.' }
 $members=@(Get-ChildItem -LiteralPath $root -Recurse -File)
 if ($manifest.files.Count+1 -ne $members.Count) { throw 'Package file count differs.' }
 foreach ($file in $manifest.files) {
@@ -14,7 +15,7 @@ foreach ($file in $manifest.files) {
     if ((Get-Item -LiteralPath $path).Length -ne $file.sizeBytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) {
         throw ('Package integrity failure: '+$file.path)
     }
-    if ([IO.Path]::GetExtension($path) -in @('.ps1','.psm1','.psd1')) {
+    if ($Profile -eq 'Signed' -and [IO.Path]::GetExtension($path) -in @('.ps1','.psm1','.psd1')) {
         $signature=Get-AuthenticodeSignature -LiteralPath $path
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $manifest.signerThumbprint) { throw ('Invalid signature: '+$file.path) }
     }
