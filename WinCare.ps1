@@ -18,7 +18,7 @@ if ($ListFeatures) { Get-WinCareCatalog | ConvertTo-Json -Depth 5; return }
 if ($Feature) {
     $result=Invoke-WinCareBoundedRequest -Feature $Feature -EngineRoot $EngineRoot -InputValue $InputValue -OtherInput $OtherInput -Options $Options
     $result | ConvertTo-Json -Depth 32
-    if ($result.status -in @('Failed','Unavailable','Cancelled','TimedOut')) { exit 1 }
+    if ($result.status -in @('Failed','Unavailable','Cancelled','TimedOut','Blocked')) { exit 1 }
     return
 }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Start WinCare in an STA Windows PowerShell session.' }

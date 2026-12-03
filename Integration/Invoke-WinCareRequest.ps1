@@ -20,6 +20,10 @@ try {
     if ($matches.Count -ne 1) { throw 'Unknown feature.' }
     $definition=$matches[0]
     if ($null -ne $ExportResponse) {
+        if ($definition.Route -in @('ActionPreview','ActionApply','CleanupReview','TemporaryFiles') -or
+            ($ExportResponse.result.PSObject.Properties['privateEvidence'] -and $ExportResponse.result.privateEvidence)) {
+            throw 'This feature displays private target evidence in WinCare only.'
+        }
         if ($ExportResponse.Feature -cne $Feature -or $ExportResponse.status -notin @('Completed','Partial') -or -not $ExportResponse.result) {
             throw 'Select a completed result to export.'
         }
@@ -49,7 +53,7 @@ try {
         }
         return [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Completed';elapsedMs=$timer.ElapsedMilliseconds;result=[pscustomobject]$files;message='Displayed evidence exported.'}
     }
-    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -notin @('Pair','Baseline','RunPair') -and $OtherInput)) {
+    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -notin @('Pair','Baseline','RunPair','ActionPair') -and $OtherInput)) {
         throw 'This feature does not accept the supplied input.'
     }
     if ($definition.Input -notin @('None','OptionalRoot','OptionalModules') -and [string]::IsNullOrWhiteSpace($InputValue)) {
@@ -160,6 +164,31 @@ try {
             $result.completedAtUtc=$data.scan.RunManifest.completedAtUtc
             $result | Add-Member -NotePropertyName scan -NotePropertyValue $data.scan
         }
+    } elseif ($definition.Route -in @('ActionPreview','ActionApply','ActionHistory','Maintenance')) {
+        Import-Module (Join-Path $PSScriptRoot 'Actions.psm1') -DisableNameChecking -ErrorAction Stop
+        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
+        $data=Invoke-WinCareActionRequest -Proof $proof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput
+        $status=$data.Status
+        $result=[pscustomobject]@{contractVersion='1.0';actionContractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
+            dataQuality=if($status -eq 'Completed'){'Complete'}else{'Unavailable'};records=$data.Rows;coverage=@();privateEvidence=$data.Private}
+    } elseif ($definition.Route -eq 'TemporaryFiles') {
+        Import-Module (Join-Path $PSScriptRoot 'TempMaintenance.psm1') -DisableNameChecking -ErrorAction Stop
+        $rows=@(Get-WinCareUserTempCandidates)
+        $status=if(@($rows | Where-Object State -eq 'Partial').Count){'Partial'}else{'Completed'}
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
+            dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};records=$rows;coverage=@();privateEvidence=$true}
+    } elseif ($definition.Route -eq 'CleanupReview') {
+        Import-Module (Join-Path $PSScriptRoot 'WorkspaceCleanup.psm1') -DisableNameChecking -ErrorAction Stop
+        $rows=@(Get-WinCareCleanupCandidates -Root $arguments.Root)
+        $status=if(@($rows | Where-Object State -in @('Unavailable','Excluded')).Count){'Partial'}else{'Completed'}
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
+            dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};records=$rows;coverage=@();privateEvidence=$true}
+    } elseif ($definition.Route -in @('Startup','Tasks','Services','Settings')) {
+        Import-Module (Join-Path $PSScriptRoot 'ManagementTargets.psm1') -DisableNameChecking -ErrorAction Stop
+        $data=Get-WinCareManagementInventory -Scope $definition.Route
+        $quality=$data.coverage[0].Status
+        $status=if($quality -eq 'Complete'){'Completed'}else{'Partial'}
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');dataQuality=$quality;records=$data.records;coverage=$data.coverage}
     } elseif ($definition.Route -in @('System','Applications','Workspace','Management','ProjectPackages')) {
         Import-Module (Join-Path $PSScriptRoot 'Providers.psm1') -DisableNameChecking
         $data=switch ($definition.Route) {

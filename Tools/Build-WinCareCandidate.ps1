@@ -22,6 +22,9 @@ $dirty=@(& git -C $root --no-optional-locks status --porcelain)
 if ($LASTEXITCODE -ne 0 -or $dirty.Count) { throw 'Build from a clean source checkout.' }
 $commit=[string](& git -C $root rev-parse HEAD)
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$') { throw 'Cannot identify the source commit.' }
+$sourceEpoch=[string](& git -C $root show -s --format=%ct $commit)
+if ($LASTEXITCODE -ne 0 -or $sourceEpoch -notmatch '^\d+$') { throw 'Cannot identify the source timestamp.' }
+$sourceTime=[DateTimeOffset]::FromUnixTimeSeconds([long]$sourceEpoch)
 $catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Integration/Features.psd1')
 $certificate=$null
 if ($Profile -eq 'Signed') {
@@ -35,7 +38,9 @@ $receipt=Join-Path $output ($leaf+'.json')
 if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $artifact) -or (Test-Path -LiteralPath $receipt)) { throw 'Specify a fresh output directory.' }
 $null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Docs'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
 foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json',
-        'Docs/Unified-UI-Coverage.md','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1','Tests/Test-WinCareUnifiedDesktop.ps1')) {
+        'Docs/Unified-UI-Coverage.md','Docs/Management-Coverage.md','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1',
+        'Tests/Test-WinCareUnifiedDesktop.ps1','Tests/Test-WinCareManagementDesktop.ps1','Tests/New-WinCareMsiFixture.ps1',
+        'Tests/Test-WinCareRemainingDesktop.ps1','Tests/Invoke-WinCareServiceQualification.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
 Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
@@ -58,8 +63,11 @@ $engine=Join-Path $stage 'Engine/LSDR'
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$engine)
 $engineProof=Confirm-WinCareEngine -EngineRoot $engine -Profile $Profile
 $signer=if ($certificate) { $certificate.Thumbprint } else { $null }
-$files=@(Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
-    [pscustomobject]@{path=$_.FullName.Substring($stage.Length+1).Replace('\','/');sizeBytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
+$paths=[string[]]@(Get-ChildItem -LiteralPath $stage -Recurse -File | ForEach-Object {$_.FullName.Substring($stage.Length+1).Replace('\','/')})
+[Array]::Sort($paths,[StringComparer]::Ordinal)
+$files=@(foreach($path in $paths) {
+    $file=Get-Item -LiteralPath (Join-Path $stage $path)
+    [pscustomobject]@{path=$path;sizeBytes=$file.Length;sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash}
 })
 $manifest=[ordered]@{
     schemaVersion='1.0';productVersion=$catalog.Version;sourceCommit=$commit;sourceTreeDirty=$false
@@ -67,15 +75,32 @@ $manifest=[ordered]@{
     engineZipSha256=$pin.ZipSha256;signerThumbprint=$signer
     shellSignedScripts=$signedScriptCount;signingState=if($certificate){'SignedLocally'}else{'UnsignedBuild'}
     distribution=if($LocalCandidate){'LocalCandidate'}else{'PublicPrerelease'}
-    builtAtUtc=[datetime]::UtcNow.ToString('o');files=$files
+    builtAtUtc=$sourceTime.ToString('o');sourceTimestampUtc=$sourceTime.ToString('o');files=$files
 }
 $packageManifest=Join-Path $stage 'WINCARE-MANIFEST.json'
 $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $packageManifest -Encoding UTF8
-[IO.Compression.ZipFile]::CreateFromDirectory($stage,$artifact,[IO.Compression.CompressionLevel]::Optimal,$false)
+$zipStream=[IO.File]::Open($artifact,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write)
+try {
+    $archive=[IO.Compression.ZipArchive]::new($zipStream,[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $members=[string[]](@($files | ForEach-Object path)+@('WINCARE-MANIFEST.json'))
+        [Array]::Sort($members,[StringComparer]::Ordinal)
+        foreach($member in $members) {
+            $entry=$archive.CreateEntry($member,[IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime=$sourceTime
+            $sourceStream=[IO.File]::OpenRead((Join-Path $stage $member))
+            try {
+                $targetStream=$entry.Open()
+                try {$sourceStream.CopyTo($targetStream)}finally{$targetStream.Dispose()}
+            } finally {$sourceStream.Dispose()}
+        }
+    } finally {$archive.Dispose()}
+} finally {$zipStream.Dispose()}
 $summary=[ordered]@{
     artifact=$artifact;sha256=(Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
     manifestSha256=(Get-FileHash -LiteralPath $packageManifest -Algorithm SHA256).Hash;fileCount=$files.Count+1
     sourceCommit=$commit;release=$catalog.Version;profile=$Profile;signerThumbprint=$signer;distribution=$manifest.distribution
+    packagedAtUtc=[datetime]::UtcNow.ToString('o')
 }
 $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $receipt -Encoding UTF8
 [pscustomobject]$summary

@@ -1,6 +1,7 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'InstallerApps.psm1') -DisableNameChecking
 
 function Get-WinCareWorkspace {
     [CmdletBinding()]
@@ -17,8 +18,9 @@ function Get-WinCareWorkspace {
     }
 
     $folders=[Collections.Generic.Queue[object]]::new()
-    $folders.Enqueue(@{Path=$rootPath; Depth=0; Group=$null})
+    $folders.Enqueue(@{Path=$rootPath; Depth=0; Group=$null; TopDirectory=$null})
     $rows=[Collections.Generic.List[object]]::new()
+    $topDirectories=[Collections.Generic.List[object]]::new()
     $watch=[Diagnostics.Stopwatch]::StartNew()
     $visited=0; $skipped=0; $failures=0; $boundary=0; $bytes=0L
     while ($folders.Count -and $visited -lt 20000 -and $watch.Elapsed.TotalSeconds -lt 8) {
@@ -33,6 +35,12 @@ function Get-WinCareWorkspace {
                     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Name -in $excluded) { $skipped++; continue }
                     $isFolder=$item -is [IO.DirectoryInfo]
                     $group=$folder.Group
+                    $topDirectory=$folder.TopDirectory
+                    if ($isFolder -and $folder.Depth -eq 0) {
+                        $topDirectory=[pscustomobject]@{Kind='Workspace directory';Name=$item.Name;Source='Workspace inventory';State='Measured'
+                            ObservedBytes=0L;Files=0}
+                        $topDirectories.Add($topDirectory)
+                    }
                     if ($null -eq $group -and ($item.Name -in $artifacts -or ($isFolder -and $item.Name -in $caches))) {
                         $group=[pscustomobject]@{
                             Kind=if ($item.Name -in $artifacts) {'Test artifact'} else {'Developer cache'}
@@ -43,7 +51,7 @@ function Get-WinCareWorkspace {
                     }
                     if ($isFolder) {
                         if ($folder.Depth -lt 3 -and $folders.Count -lt 1000) {
-                            $folders.Enqueue(@{Path=$item.FullName; Depth=$folder.Depth+1; Group=$group})
+                            $folders.Enqueue(@{Path=$item.FullName; Depth=$folder.Depth+1; Group=$group; TopDirectory=$topDirectory})
                         } else {
                             $boundary++
                             if ($group) {$group.Partial=$true}
@@ -51,6 +59,7 @@ function Get-WinCareWorkspace {
                     } else {
                         $bytes+=$item.Length
                         if ($group) { $group.ObservedBytes+=$item.Length; $group.Files++ }
+                        if ($topDirectory) { $topDirectory.ObservedBytes+=$item.Length; $topDirectory.Files++ }
                     }
                 }
             } finally { $files.Dispose() }
@@ -66,7 +75,105 @@ function Get-WinCareWorkspace {
         Kind='Storage';Name='Selected workspace';Source='Workspace inventory';State=$state;Detail="$visited entries observed; $bytes bytes measured."
         ObservedBytes=$bytes;AccessFailures=$failures;Excluded=$skipped;DepthOrQueueBound=$boundary;LimitReached=$bound
     })
+    foreach ($directory in @($topDirectories | Sort-Object ObservedBytes -Descending | Select-Object -First 25)) {
+        $directory.State=$state
+        $directory | Add-Member -NotePropertyName Detail -NotePropertyValue "$($directory.ObservedBytes) bytes observed in $($directory.Files) files."
+        $rows.Add($directory)
+    }
     [pscustomobject]@{records=$rows.ToArray();coverage=@([pscustomobject]@{Source='Workspace inventory';Status=$state;Count=$visited;Message='Maximum depth 4, 20,000 entries, 8 seconds of enumeration. Paths are relative to the selected root. Cleanup candidates require review.'})}
+}
+
+$script:AppRegistryRoots=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
+
+function Test-WinCareProtectedAppx {
+    param([object]$Package)
+    return ($Package.IsFramework -or $Package.IsResourcePackage -or $Package.IsBundle -or $Package.NonRemovable -or
+        $Package.IsPartiallyStaged -or $Package.Status -ne 'Ok' -or $Package.SignatureKind -eq 'System' -or
+        $Package.Name -match '^(Microsoft\.|Windows\.)' -or $Package.Publisher -match '^CN=Microsoft(?: Corporation)?(?:,|$)')
+}
+
+function Get-WinCareAppxTarget {
+    param([string]$Target)
+    if ($Target -cnotmatch '^AppX\|(?<full>[A-Za-z0-9_.-]{3,220})$') { throw 'Select an exact current-user AppX package.' }
+    $name=$Matches.full
+    $main=@(Get-AppxPackage -PackageTypeFilter Main -ErrorAction Stop | Where-Object PackageFullName -ceq $name)
+    if ($main.Count -ne 1) { throw 'The current-user AppX package is no longer eligible.' }
+    $package=$main[0]
+    if (Test-WinCareProtectedAppx $package) { throw 'The application is protected or is an essential package.' }
+    $all=@(Get-AppxPackage -PackageTypeFilter Main,Framework,Resource,Bundle,Optional -ErrorAction Stop)
+    foreach($item in $all) {
+        if ($item.PackageFullName -ceq $name) { continue }
+        if (($item.IsBundle -and $item.PackageFamilyName -ceq $package.PackageFamilyName) -or
+            @($item.Dependencies | Where-Object PackageFamilyName -ceq $package.PackageFamilyName).Count) {
+            throw 'A protected dependency boundary prevents removing this AppX package.'
+        }
+    }
+    return [pscustomobject]@{Name=$package.Name;FullName=$package.PackageFullName;Family=$package.PackageFamilyName;
+        Publisher=$package.Publisher;Version=[string]$package.Version;DevelopmentMode=[bool]$package.IsDevelopmentMode;
+        InstallLocation=[string]$package.InstallLocation;Scope='Current user';Target=$Target}
+}
+
+function Remove-WinCareAppxApplication {
+    param([object]$Snapshot)
+    $fresh=Get-WinCareAppxTarget -Target $Snapshot.Target
+    if ($fresh.Publisher -cne $Snapshot.Publisher -or $fresh.DevelopmentMode -ne $Snapshot.DevelopmentMode -or
+        $fresh.InstallLocation -cne $Snapshot.InstallLocation) { throw 'The preview is stale. The AppX registration changed.' }
+    if ($fresh.DevelopmentMode) {
+        Remove-AppxPackage -Package $fresh.FullName -PreserveApplicationData -ErrorAction Stop
+    } else {
+        Remove-AppxPackage -Package $fresh.FullName -ErrorAction Stop
+    }
+    $remaining=@(Get-AppxPackage -PackageTypeFilter Main -ErrorAction Stop | Where-Object PackageFullName -ceq $fresh.FullName)
+    $verified=$remaining.Count -eq 0
+    $detail=if($verified){'The exact current-user AppX registration is absent. Use its original trusted source to reinstall.'}
+        else{'The target registration is still visible. Refresh the application inventory.'}
+    return [pscustomobject]@{Verified=$verified;Detail=$detail}
+}
+
+function ConvertTo-WinCareApplicationRecord {
+    param([object]$App,[int]$RegistryRoot=-1)
+    if ($RegistryRoot -lt 0) {
+        $protected=Test-WinCareProtectedAppx $App
+        return [pscustomobject]@{Kind='AppX';Name=$App.Name;Source='Get-AppxPackage';State='Current user';Detail=[string]$App.Version
+            Publisher=[string]$App.PublisherId;InstallLocation=[bool]$App.InstallLocation;Protected=$protected
+            ActionId=if(-not $protected){'WinCare.App.RemoveAppx'};ActionTarget="AppX|$($App.PackageFullName)"}
+    }
+    $name=$App.PSObject.Properties['DisplayName']
+    if (-not $name -or -not $name.Value) { return }
+    $version=$App.PSObject.Properties['DisplayVersion']
+    $publisher=$App.PSObject.Properties['Publisher']
+    $location=$App.PSObject.Properties['InstallLocation']
+    $uninstall=$App.PSObject.Properties['UninstallString']
+    $component=$App.PSObject.Properties['SystemComponent']
+    $protected=($component -and $component.Value -eq 1) -or [string]$name.Value -match '(?i)driver|security update|microsoft defender|runtime|redistributable'
+    $candidate=-not $protected -and $uninstall -and $uninstall.Value -and $App.PSChildName -match '^[^\\/:|*?\[\]\x00-\x1F]{1,180}$'
+    [pscustomobject]@{Kind='Installed program';Name=[string]$name.Value;Source='Uninstall registry';State='Observed'
+        Detail=if($version){[string]$version.Value};Publisher=if($publisher){[string]$publisher.Value};
+        InstallLocation=($location -and [bool]$location.Value);UninstallRegistration=($uninstall -and [bool]$uninstall.Value);Protected=$protected;
+        ActionId=if($candidate){'WinCare.App.Remove'};ActionTarget="Win32|$RegistryRoot|$($App.PSChildName)"}
+}
+
+function Get-WinCareApplicationReview {
+    param([string]$Target)
+    if ($Target -match '^Win32\|(?<root>[0-2])\|(?<leaf>[^\\/:|*?\[\]\x00-\x1F]{1,180})$') {
+        $index=[int]$Matches.root
+        $app=Get-ItemProperty -LiteralPath (Join-Path $script:AppRegistryRoots[$index] $Matches.leaf) -ErrorAction Stop
+        $record=ConvertTo-WinCareApplicationRecord -App $app -RegistryRoot $index
+        $type=if($index -eq 2){'Current-user Win32 registration'}else{'Machine Win32 registration'}
+        $path=$app.PSObject.Properties['InstallLocation']
+        $installLocation=if($path -and [string]$path.Value -match '^[A-Za-z]:[\\/]'){[string]$path.Value}
+    } elseif ($Target -match '^AppX\|(?<full>[A-Za-z0-9_.-]{3,220})$') {
+        $fullName=$Matches.full
+        $app=Get-AppxPackage -ErrorAction Stop | Where-Object PackageFullName -CEQ $fullName | Select-Object -First 1
+        if (-not $app) { throw 'The current-user AppX package is no longer available.' }
+        $record=ConvertTo-WinCareApplicationRecord -App $app
+        $type='Current-user AppX package'
+        $installLocation=[string]$app.InstallLocation
+    } else { throw 'Select an exact installed application record.' }
+    if (-not $record -or -not $record.ActionId -or $record.Protected) { throw 'The application is protected or its uninstall registration is unavailable.' }
+    $record | Add-Member -NotePropertyName Scope -NotePropertyValue $type
+    $record | Add-Member -NotePropertyName LocalInstallLocation -NotePropertyValue $installLocation
+    return $record
 }
 
 function Get-WinCareApplications {
@@ -74,18 +181,24 @@ function Get-WinCareApplications {
     param()
     $rows=[Collections.Generic.List[object]]::new()
     $coverage=[Collections.Generic.List[object]]::new()
-    $locations=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
-    foreach ($location in $locations) {
+    $msiCodes=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    try {
+        $msi=@(Get-WinCareMsiApplications)
+        foreach($row in $msi) { $rows.Add($row);$null=$msiCodes.Add($row.ProductCode) }
+        $coverage.Add([pscustomobject]@{Source='Windows Installer current user';Status=if($msi.Count -ge 500){'Partial'}else{'Complete'};
+            Count=$msi.Count;Message='Unmanaged products registered to the current user.'})
+    } catch {
+        $coverage.Add([pscustomobject]@{Source='Windows Installer current user';Status='Unavailable';Count=0;Message='Current-user Installer registrations could not be read.'})
+    }
+    for ($index=0;$index -lt $script:AppRegistryRoots.Count;$index++) {
+        $location=$script:AppRegistryRoots[$index]
         $start=$rows.Count; $failed=$false
         try {
             if (Test-Path -LiteralPath $location -ErrorAction Stop) {
                 foreach ($app in @(Get-ItemProperty -Path (Join-Path $location '*') -ErrorAction Stop | Select-Object -First 750)) {
-                    $name=$app.PSObject.Properties['DisplayName']
-                    if (-not $name -or -not $name.Value) { continue }
-                    $version=$app.PSObject.Properties['DisplayVersion']
-                    $rows.Add([pscustomobject]@{
-                        Kind='Installed program';Name=[string]$name.Value;Source='Uninstall registry';State='Observed';Detail=if ($version) {[string]$version.Value} else {$null}
-                    })
+                    if ($index -eq 2 -and $msiCodes.Contains($app.PSChildName)) { continue }
+                    $record=ConvertTo-WinCareApplicationRecord -App $app -RegistryRoot $index
+                    if($record){$rows.Add($record)}
                 }
             }
         } catch { $failed=$true }
@@ -95,7 +208,7 @@ function Get-WinCareApplications {
     $start=$rows.Count; $failed=$false
     try {
         foreach($app in @(Get-AppxPackage -ErrorAction Stop | Select-Object -First 750)){
-            $rows.Add([pscustomobject]@{Kind='AppX';Name=$app.Name;Source='Get-AppxPackage';State='Current user';Detail=[string]$app.Version})
+            $rows.Add((ConvertTo-WinCareApplicationRecord -App $app))
         }
     } catch { $failed=$true }
     $count=$rows.Count-$start
@@ -213,4 +326,5 @@ function Get-WinCareManagementCatalog {
     [pscustomobject]@{records=$rows;coverage=@([pscustomobject]@{Source='WinCare catalog';Status='Complete';Count=$rows.Count;Message='Feature and application definitions. System actions require separate qualification.'})}
 }
 
-Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog,Get-WinCareProjectPackages
+Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog,
+    Get-WinCareProjectPackages,Get-WinCareApplicationReview,Get-WinCareAppxTarget,Remove-WinCareAppxApplication

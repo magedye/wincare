@@ -11,7 +11,7 @@ function Get-WinCareCatalog {
         if ($item.Id -notmatch '^[a-z][a-z0-9-]{0,39}$' -or $identified.ContainsKey($item.Id) -or
             [string]::IsNullOrWhiteSpace($item.Name) -or [string]::IsNullOrWhiteSpace($item.Description) -or
             $item.Seconds -isnot [int] -or $item.Seconds -lt 5 -or $item.Seconds -gt 900 -or
-            $item.Input -notin @('None','Root','Csv','Json','Script','Pair','Folder','OptionalRoot','Record','Port','Query','OptionalModules','Scenario','Run','Baseline','RunPair')) { throw 'Invalid feature registration.' }
+            $item.Input -notin @('None','Root','Csv','Json','Script','Pair','Folder','OptionalRoot','Record','Port','Query','OptionalModules','Scenario','Run','Baseline','RunPair','ActionPair')) { throw 'Invalid feature registration.' }
         $identified.Add($item.Id,$true)
     }
     return $catalog
@@ -72,7 +72,9 @@ function Receive-WinCareRequest {
         $status=if ($Operation.StopStatus) { $Operation.StopStatus } else { 'Failed' }
         $result=[pscustomobject]@{
             version=$Operation.Version; feature=$Operation.Feature; status=$status
-            elapsedMs=$Operation.Watch.ElapsedMilliseconds; result=$null; message=if ($status -eq 'TimedOut') { 'Request timed out.' } else { "Request $($status.ToLowerInvariant())." }
+            elapsedMs=$Operation.Watch.ElapsedMilliseconds; result=$null; message=if ($Operation.Feature -eq 'action-apply') {
+                'The final state is unconfirmed. Consult Action history and recovery before attempting another operation.'
+            } elseif ($status -eq 'TimedOut') { 'Request timed out.' } else { "Request $($status.ToLowerInvariant())." }
         }
     }
     $Operation.Result=$result
