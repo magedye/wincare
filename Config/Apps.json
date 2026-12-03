@@ -1,4 +1,4 @@
-﻿{
+{
   "Version": "1.1",
   "Apps": [
     {
@@ -836,7 +836,7 @@
     {
       "FriendlyName": "Windows Terminal",
       "AppId": "Microsoft.WindowsTerminal",
-      "Description": "Default terminal app in windows 11 (Command Prompt, PowerShell, WSL), WARNING: Do not remove if you launched Win11Debloat from Windows Terminal, as this will cause the script to fail.",
+      "Description": "Default terminal app in windows 11 (Command Prompt, PowerShell, WSL), WARNING: Do not remove if you launched WinCare from Windows Terminal, as this will cause the script to fail.",
       "SelectedByDefault": false,
       "Recommendation": "unsafe",
       "RemovalMethod": "Appx"
