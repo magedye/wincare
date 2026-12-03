@@ -160,6 +160,7 @@ function New-WinCareWindow {
         <Button x:Name="UseBefore" Content="Set as before" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="UseAfter" Content="Set as after" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="InspectCurrent" Content="Inspect current record" Padding="6,1" Visibility="Collapsed"/>
+        <ComboBox x:Name="ServiceOperation" Width="124" Margin="6,0,0,0" Visibility="Collapsed" AutomationProperties.Name="Service operation"/>
         <Button x:Name="PreviewAction" Content="Preview action" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="PreviewTerminate" Content="Preview termination" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="PreviewPurge" Content="Review permanent removal" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
@@ -182,12 +183,14 @@ function New-WinCareWindow {
     $view=@{}
     foreach ($name in @('Version','Navigation','Heading','Description','InputLabel','Input','OtherLabel','Other','Collect','Cancel','Filter','Busy','Status','Results','Evidence',
             'Browse','BrowseOther','OptionsPanel','Kinds','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ReportPanel','Export','ExportFolder','BrowseExport',
-            'ApprovalHint','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) {
+            'ApprovalHint','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','ServiceOperation')) {
         $view[$name]=$window.FindName($name)
     }
     $dispatcher=@{Active=$null; Cache=[ordered]@{}; Closing=$false; Last=$null; Collection=$null;
         Page=$null; Inputs=@{}; Options=@{}; Exporting=$false; ExportResult=$null; ConfirmationId=$null}
     $window.Tag=$dispatcher
+    $view.ServiceOperation.ItemsSource=@('Start','Stop','Restart','Automatic','Manual','Disabled')
+    $view.ServiceOperation.SelectedIndex=0
     $view.Version.Text='Release candidate ' + $catalog.Version
     $timer=[Windows.Threading.DispatcherTimer]::new()
     $timer.Interval=[timespan]::FromMilliseconds(80)
@@ -267,6 +270,7 @@ function New-WinCareWindow {
         $view.InspectCurrent.Visibility=if ($current) {'Visible'} else {'Collapsed'}
         $action=& $getAction $row
         $view.PreviewAction.Visibility=if ($action) {'Visible'} else {'Collapsed'}
+        $view.ServiceOperation.Visibility=if ($action -and $action.Id -eq 'WinCare.Service.Manage') {'Visible'} else {'Collapsed'}
         $view.PreviewTerminate.Visibility=if ($action -and $action.Id -eq 'WinCare.Process.Close') {'Visible'} else {'Collapsed'}
         $view.PreviewPurge.Visibility=if ($row -and $row.Raw.PSObject.Properties['PurgeTarget'] -and $row.Raw.PurgeTarget) {'Visible'} else {'Collapsed'}
         $view.PrepareApproval.Visibility=if ($row -and $dispatcher.Page -eq 'action-preview' -and
@@ -443,9 +447,10 @@ function New-WinCareWindow {
         $action=& $getAction $view.Results.SelectedItem
         if (-not $action) { return }
         $id=if ($Terminate) {'WinCare.Process.Terminate'} else {$action.Id}
+        $target=if($id -eq 'WinCare.Service.Manage'){"$($action.Target)|$($view.ServiceOperation.SelectedItem)"}else{$action.Target}
         & $navigate action-preview
         $view.Input.Text=$id
-        $view.Other.Text=$action.Target
+        $view.Other.Text=$target
         if ($id -ne 'LSDR.REM.RestartAllowedService' -or $action.Target) { & $begin }
     }.GetNewClosure()
     $view.PreviewAction.Add_Click({ & $openPreview }.GetNewClosure())
@@ -485,6 +490,10 @@ function New-WinCareWindow {
                 " Target: $($plan.Target.Path)"
             } elseif ($plan.ActionId -eq 'WinCare.App.RemoveMsi') {
                 " Target: $($plan.Target.Name) $($plan.Target.Version) $($plan.Target.ProductCode)."
+            } elseif ($plan.ActionId -eq 'WinCare.App.RemoveAppx') {
+                " Target: $($plan.Target.FullName)."
+            } elseif ($plan.ActionId -in @('WinCare.Service.Manage','WinCare.Service.Restore')) {
+                " Target: $($plan.Target.Name). $($plan.Target.Operation): $($plan.Target.State)/$($plan.Target.StartupMode) to $($plan.Target.ProposedState)/$($plan.Target.ProposedMode)."
             }
             $view.ApprovalHint.Text="$effect$target Type $($plan.ApproveText)"
             $null=$view.Other.Focus()

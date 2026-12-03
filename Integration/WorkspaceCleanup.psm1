@@ -35,7 +35,7 @@ function Get-WinCarePytestScope {
 }
 
 function Open-WinCareCacheFile {
-    param([string]$Path,[ValidateSet('lastfailed','nodeids','bytecode')][string]$Kind)
+    param([string]$Path,[ValidateSet('lastfailed','nodeids','bytecode','typescript')][string]$Kind)
     $safe=Resolve-WinCareLocalPath -Path $Path
     $item=Get-Item -LiteralPath $safe -Force
     $unsafe=[IO.FileAttributes]::System -bor [IO.FileAttributes]::Offline -bor [IO.FileAttributes]::Encrypted -bor [IO.FileAttributes]::ReadOnly
@@ -57,6 +57,15 @@ function Open-WinCareCacheFile {
             $valid=switch ($Kind) {
                 'nodeids' { $values -is [array] -and @($values | Where-Object {$_ -isnot [string]}).Count -eq 0 }
                 'lastfailed' { $values -is [pscustomobject] -and @($values.PSObject.Properties | Where-Object {$_.Value -isnot [bool]}).Count -eq 0 }
+                'typescript' {
+                    $version=$values.PSObject.Properties['version']
+                    $names=$values.PSObject.Properties['fileNames']
+                    $info=$values.PSObject.Properties['fileInfos']
+                    $version -and $version.Value -match '^\d+\.\d+\.\d+(?:[-.\w]+)?$' -and
+                        $names -and $names.Value -is [array] -and $names.Value.Count -gt 0 -and
+                        $info -and $info.Value -is [array] -and $info.Value.Count -eq $names.Value.Count -and
+                        @($names.Value | Where-Object {$_ -isnot [string]}).Count -eq 0
+                }
             }
         }
         if (-not $valid) { throw 'The file does not have the expected generated cache format.' }
@@ -77,6 +86,8 @@ function Get-WinCareCleanupCandidates {
         return [pscustomobject]@{Kind='Cleanup scope';Name='Workspace';State='Unavailable';Detail='Choose an accessible local folder outside protected locations and reparse points.'}
     }
     $paths=[Collections.Generic.List[string]]::new()
+    $typescript=Join-Path $path 'tsconfig.tsbuildinfo'
+    if (Test-Path -LiteralPath $typescript -PathType Leaf) { $paths.Add($typescript) }
     $testCache=Join-Path $path '.pytest_cache'
     if (Test-Path -LiteralPath $testCache) {
         foreach($name in @('nodeids','lastfailed')) {
@@ -108,7 +119,7 @@ function Get-WinCareCleanupCandidates {
         }
     }
     if ($paths.Count -eq 0) {
-        [pscustomobject]@{Kind='Cleanup scope';Name='Workspace';State='Observed';Detail='No supported pytest cache or Python bytecode files were found in this folder.'}
+        [pscustomobject]@{Kind='Cleanup scope';Name='Workspace';State='Observed';Detail='No supported pytest cache, Python bytecode or TypeScript build information files were found in this folder.'}
     }
 }
 
@@ -126,6 +137,25 @@ function Get-WinCareCacheTarget {
         $cache=Resolve-WinCareLocalPath -Path (Join-Path $project '__pycache__') -Directory
         $original=Join-Path $cache $name
         $kind='bytecode'
+    } elseif ($Path -match '^(?<project>[A-Z]:\\.+)\\tsconfig\.tsbuildinfo$') {
+        $cache=Get-WinCareCleanupRoot -Root $Matches.project
+        $config=Resolve-WinCareLocalPath -Path (Join-Path $cache 'tsconfig.json')
+        if ((Get-Item -LiteralPath $config).Length -gt 256KB) { throw 'Select a bounded TypeScript project configuration.' }
+        $options=(Get-Content -LiteralPath $config -Raw | ConvertFrom-Json -ErrorAction Stop).PSObject.Properties['compilerOptions']
+        $declared=$false
+        if ($options -and $options.Value) {
+            foreach($name in @('incremental','composite')) {
+                $flag=$options.Value.PSObject.Properties[$name]
+                if ($flag -and $flag.Value -is [bool] -and $flag.Value) { $declared=$true }
+            }
+        }
+        if (-not $declared) { throw 'Select a TypeScript project with incremental or composite compilation configured.' }
+        $buildInfo=$options.Value.PSObject.Properties['tsBuildInfoFile']
+        if ($buildInfo -and $buildInfo.Value -cnotin @('tsconfig.tsbuildinfo','./tsconfig.tsbuildinfo')) {
+            throw 'Select the declared direct TypeScript compiler cache.'
+        }
+        $original=Join-Path $cache 'tsconfig.tsbuildinfo'
+        $kind='typescript'
     } else {
         throw 'Select an exact artifact from Cleanup review.'
     }

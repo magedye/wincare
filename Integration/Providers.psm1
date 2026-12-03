@@ -85,13 +85,58 @@ function Get-WinCareWorkspace {
 
 $script:AppRegistryRoots=@('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
 
+function Test-WinCareProtectedAppx {
+    param([object]$Package)
+    return ($Package.IsFramework -or $Package.IsResourcePackage -or $Package.IsBundle -or $Package.NonRemovable -or
+        $Package.IsPartiallyStaged -or $Package.Status -ne 'Ok' -or $Package.SignatureKind -eq 'System' -or
+        $Package.Name -match '^(Microsoft\.|Windows\.)' -or $Package.Publisher -match '^CN=Microsoft(?: Corporation)?(?:,|$)')
+}
+
+function Get-WinCareAppxTarget {
+    param([string]$Target)
+    if ($Target -cnotmatch '^AppX\|(?<full>[A-Za-z0-9_.-]{3,220})$') { throw 'Select an exact current-user AppX package.' }
+    $name=$Matches.full
+    $main=@(Get-AppxPackage -PackageTypeFilter Main -ErrorAction Stop | Where-Object PackageFullName -ceq $name)
+    if ($main.Count -ne 1) { throw 'The current-user AppX package is no longer eligible.' }
+    $package=$main[0]
+    if (Test-WinCareProtectedAppx $package) { throw 'The application is protected or is an essential package.' }
+    $all=@(Get-AppxPackage -PackageTypeFilter Main,Framework,Resource,Bundle,Optional -ErrorAction Stop)
+    foreach($item in $all) {
+        if ($item.PackageFullName -ceq $name) { continue }
+        if (($item.IsBundle -and $item.PackageFamilyName -ceq $package.PackageFamilyName) -or
+            @($item.Dependencies | Where-Object PackageFamilyName -ceq $package.PackageFamilyName).Count) {
+            throw 'A protected dependency boundary prevents removing this AppX package.'
+        }
+    }
+    return [pscustomobject]@{Name=$package.Name;FullName=$package.PackageFullName;Family=$package.PackageFamilyName;
+        Publisher=$package.Publisher;Version=[string]$package.Version;DevelopmentMode=[bool]$package.IsDevelopmentMode;
+        InstallLocation=[string]$package.InstallLocation;Scope='Current user';Target=$Target}
+}
+
+function Remove-WinCareAppxApplication {
+    param([object]$Snapshot)
+    $fresh=Get-WinCareAppxTarget -Target $Snapshot.Target
+    if ($fresh.Publisher -cne $Snapshot.Publisher -or $fresh.DevelopmentMode -ne $Snapshot.DevelopmentMode -or
+        $fresh.InstallLocation -cne $Snapshot.InstallLocation) { throw 'The preview is stale. The AppX registration changed.' }
+    if ($fresh.DevelopmentMode) {
+        Remove-AppxPackage -Package $fresh.FullName -PreserveApplicationData -ErrorAction Stop
+    } else {
+        Remove-AppxPackage -Package $fresh.FullName -ErrorAction Stop
+    }
+    $remaining=@(Get-AppxPackage -PackageTypeFilter Main -ErrorAction Stop | Where-Object PackageFullName -ceq $fresh.FullName)
+    $verified=$remaining.Count -eq 0
+    $detail=if($verified){'The exact current-user AppX registration is absent. Use its original trusted source to reinstall.'}
+        else{'The target registration is still visible. Refresh the application inventory.'}
+    return [pscustomobject]@{Verified=$verified;Detail=$detail}
+}
+
 function ConvertTo-WinCareApplicationRecord {
     param([object]$App,[int]$RegistryRoot=-1)
     if ($RegistryRoot -lt 0) {
-        $protected=$App.IsFramework -or $App.IsResourcePackage -or $App.NonRemovable -or $App.Name -match '^(Microsoft\.|Windows\.)'
+        $protected=Test-WinCareProtectedAppx $App
         return [pscustomobject]@{Kind='AppX';Name=$App.Name;Source='Get-AppxPackage';State='Current user';Detail=[string]$App.Version
             Publisher=[string]$App.PublisherId;InstallLocation=[bool]$App.InstallLocation;Protected=$protected
-            ActionId=if(-not $protected){'WinCare.App.Remove'};ActionTarget="AppX|$($App.PackageFullName)"}
+            ActionId=if(-not $protected){'WinCare.App.RemoveAppx'};ActionTarget="AppX|$($App.PackageFullName)"}
     }
     $name=$App.PSObject.Properties['DisplayName']
     if (-not $name -or -not $name.Value) { return }
@@ -281,4 +326,5 @@ function Get-WinCareManagementCatalog {
     [pscustomobject]@{records=$rows;coverage=@([pscustomobject]@{Source='WinCare catalog';Status='Complete';Count=$rows.Count;Message='Feature and application definitions. System actions require separate qualification.'})}
 }
 
-Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog,Get-WinCareProjectPackages,Get-WinCareApplicationReview
+Export-ModuleMember -Function Get-WinCareWorkspace,Get-WinCareApplications,Get-WinCareSystem,Get-WinCareManagementCatalog,
+    Get-WinCareProjectPackages,Get-WinCareApplicationReview,Get-WinCareAppxTarget,Remove-WinCareAppxApplication

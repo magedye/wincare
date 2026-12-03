@@ -1,4 +1,12 @@
-# WinCare 4.2.0-rc.3 local release candidate
+# WinCare 4.2.0-rc.4 local release candidate
+
+Review start, stop, restart and startup mode changes for eligible standalone Local Service registrations. Use an explicitly elevated WinCare session to approve individual service actions. The standard session keeps service actions in review mode. Dependencies and protected services are refused.
+
+Remove eligible current-user AppX registrations and use their original trusted source for reinstallation. Cleanup review supports direct TypeScript incremental compiler caches alongside the existing pytest and Python cache formats. Windows customization adds reversible hidden-file visibility and taskbar alignment. Maintenance can flush the DNS cache through the pinned LSDR engine after explicit approval.
+
+Operational scope applies to the tested Windows workstation. [Management coverage and recovery](Docs/Management-Coverage.md).
+
+## WinCare 4.2.0-rc.3
 
 Review and disable a current-user Run registration, then restore its exact original value and type from action history. Enable or disable one eligible current-user scheduled task and recover its earlier enabled state while its definition is unchanged. A separate approval also supports termination of one eligible graphical application.
 

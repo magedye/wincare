@@ -5,9 +5,9 @@ Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking
 $script:StartupKey='Software\Microsoft\Windows\CurrentVersion\Run'
 $script:ExplorerKey='Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $script:Settings=@(
-    @{Id='extensions';Name='Show file extensions';Value='HideFileExt';Desired=0;MinimumBuild=19045}
-    @{Id='hidden-files';Name='Show hidden files';Value='Hidden';Desired=1;MinimumBuild=19045}
-    @{Id='taskbar-left';Name='Align taskbar left';Value='TaskbarAl';Desired=0;MinimumBuild=22000}
+    @{Id='extensions';Name='Show file extensions';Value='HideFileExt';Choices=@(0,1);MinimumBuild=19045}
+    @{Id='hidden-files';Name='Show hidden files';Value='Hidden';Choices=@(1,2);MinimumBuild=19045}
+    @{Id='taskbar-left';Name='Align taskbar left';Value='TaskbarAl';Choices=@(0,1);MinimumBuild=22000}
 )
 $script:ProtectedServices=@('RpcSs','DcomLaunch','RpcEptMapper','EventLog','PlugPlay','Power','SamSs','LSM','ProfSvc','gpsvc','Winmgmt',
     'Schedule','WinDefend','WdNisSvc','Sense','MpsSvc','BFE','Dhcp','Dnscache','NlaSvc','nsi','Netlogon','LanmanWorkstation','CryptSvc','wuauserv','BITS','TrustedInstaller')
@@ -25,26 +25,30 @@ function Get-WinCareSettingRecord {
             else { $state='Unexpected registry value type';$supported=$false }
         }
         $detail=if ($null -eq $value) {'Not set or unavailable'} else {"Current value: $value"}
-        $extensions=$supported -and $Setting.Id -ceq 'extensions' -and $null -ne $value -and $value -in @(0,1)
+        $eligible=$supported -and $null -ne $value -and $value -in $Setting.Choices
+        $action=if($eligible){if($Setting.Id -eq 'extensions'){'WinCare.Settings.Extensions'}else{'WinCare.Settings.Preference'}}
+            elseif($supported){'WinCare.Settings.Preview'}
         [pscustomobject]@{Kind='Explorer setting';Name=$Setting.Name;State=$state;Detail=$detail;Scope='Current user'
-            RegistryValue=$Setting.Value;CurrentValue=$value;ProposedValue=if($extensions){1-$value}else{$Setting.Desired};MinimumBuild=$Setting.MinimumBuild
-            ActionId=if($extensions){'WinCare.Settings.Extensions'}elseif($supported){'WinCare.Settings.Preview'};ActionTarget=$Setting.Id}
+            RegistryValue=$Setting.Value;CurrentValue=$value;ProposedValue=if($eligible){($Setting.Choices | Where-Object {$_ -ne $value})};MinimumBuild=$Setting.MinimumBuild;
+            ActionId=$action;ActionTarget=$Setting.Id}
     } finally { if ($key) { $key.Dispose() } }
 }
 
-function Set-WinCareExtensionPreference {
+function Set-WinCareExplorerPreference {
     param([object]$Snapshot)
+    $setting=$script:Settings | Where-Object {$_.Id -ceq $Snapshot.ActionTarget -and $_.Value -ceq $Snapshot.RegistryValue} | Select-Object -First 1
+    if (-not $setting -or [Environment]::OSVersion.Version.Build -lt $setting.MinimumBuild) {throw 'Select an available fixed Explorer preference.'}
     $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:ExplorerKey,$true)
     if (-not $key) { throw 'The setting is unavailable for the current user.' }
     try {
-        if ('HideFileExt' -notin $key.GetValueNames() -or $key.GetValueKind('HideFileExt') -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
-            $key.GetValue('HideFileExt') -ne $Snapshot.CurrentValue -or $Snapshot.CurrentValue -notin @(0,1) -or
-            $Snapshot.ProposedValue -ne (1-$Snapshot.CurrentValue)) {
-            throw 'The preview is stale. The Explorer file extension preference changed.'
+        if ($setting.Value -notin $key.GetValueNames() -or $key.GetValueKind($setting.Value) -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
+            $key.GetValue($setting.Value) -ne $Snapshot.CurrentValue -or $Snapshot.CurrentValue -notin $setting.Choices -or
+            $Snapshot.ProposedValue -notin $setting.Choices -or $Snapshot.CurrentValue -eq $Snapshot.ProposedValue) {
+            throw 'The preview is stale. The Explorer preference changed.'
         }
-        $key.SetValue('HideFileExt',[int]$Snapshot.ProposedValue,[Microsoft.Win32.RegistryValueKind]::DWord)
-        $verified=$key.GetValue('HideFileExt') -eq $Snapshot.ProposedValue -and
-            $key.GetValueKind('HideFileExt') -eq [Microsoft.Win32.RegistryValueKind]::DWord
+        $key.SetValue($setting.Value,[int]$Snapshot.ProposedValue,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $verified=$key.GetValue($setting.Value) -eq $Snapshot.ProposedValue -and
+            $key.GetValueKind($setting.Value) -eq [Microsoft.Win32.RegistryValueKind]::DWord
         $detail=if($verified){'The current-user Explorer preference was saved and verified. Refresh Explorer if needed.'}
             else{'The stored Explorer preference could not be verified.'}
         return [pscustomobject]@{Verified=$verified;Detail=$detail}
@@ -133,7 +137,108 @@ function Get-WinCareServiceRecord {
     }
     [pscustomobject]@{Kind='Windows service';Name=$Service.Name;State=$Service.State;Detail=$Service.DisplayName
         StartupMode=$Service.StartMode;Executable=$exe;ProcessId=$Service.ProcessId;Protected=$protected
-        ActionId=if(-not $protected -and $Service.Name -match '^[\w.-]{1,128}$'){'WinCare.Service.Restart'};ActionTarget=$Service.Name}
+        ActionId=if(-not $protected -and $Service.StartName -match '^(?:NT AUTHORITY\\)?Local ?Service$' -and
+            $Service.ServiceType -eq 'Own Process' -and $Service.Name -match '^[\w.-]{1,128}$'){'WinCare.Service.Manage'};
+        ActionTarget=$Service.Name}
+}
+
+function Get-WinCareServiceTarget {
+    param([string]$Name)
+    if ($Name -notmatch '^[\w.-]{1,128}$') { throw 'Select an exact local service name.' }
+    $service=Get-CimInstance Win32_Service -Filter ("Name='"+$Name+"'") -OperationTimeoutSec 4 -ErrorAction Stop
+    if (-not $service) { throw 'The service is no longer available.' }
+    $record=Get-WinCareServiceRecord $service
+    if (-not $record.ActionId -or $service.State -notin @('Running','Stopped') -or $service.StartMode -notin @('Auto','Manual','Disabled') -or
+        $service.PathName -notmatch '^\s*(?:"(?<exe>[^"]+\.exe)"|(?<exe>[^\s"]+\.exe))(?:\s|$)') {
+        throw 'Select an eligible standalone Local Service registration in a stable state.'
+    }
+    $path=Resolve-WinCareLocalPath -Path ([Environment]::ExpandEnvironmentVariables($Matches.exe))
+    if ($path.StartsWith($env:WINDIR.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A protected Windows service cannot be selected for change.'
+    }
+    $registry=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\$Name",$false)
+    if (-not $registry) { throw 'The service is no longer accessible.' }
+    try {
+        if ($registry.GetValue('LaunchProtected',0) -ne 0 -or $registry.GetValue('DelayedAutoStart',0) -ne 0 -or
+            $registry.GetSubKeyNames() -contains 'TriggerInfo') {
+            throw 'A protected, triggered, or delayed-start service cannot be selected for change.'
+        }
+    } finally {$registry.Dispose()}
+    $controller=Get-Service -Name $Name -ErrorAction Stop
+    try {
+        if ($controller.DependentServices.Count -ne 0 -or $controller.ServicesDependedOn.Count -ne 0) {
+            throw 'A protected dependency boundary prevents changing this service.'
+        }
+        if ($service.State -eq 'Running' -and -not $controller.CanStop) { throw 'Select a service that accepts stop requests.' }
+    } finally {$controller.Dispose()}
+    $file=Get-Item -LiteralPath $path -Force -ErrorAction Stop
+    if ($file.Length -gt 128MB) { throw 'Select a supported service executable up to 128 MiB.' }
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try {
+        $identity=($service.Name,$service.PathName,$service.StartName,$path,(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash) -join [char]0
+        $hash=[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-','')
+    } finally {$sha.Dispose()}
+    $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    return [pscustomobject]@{Name=$service.Name;DisplayName=$service.DisplayName;Executable=$path;RegistrationHash=$hash;
+        State=[string]$service.State;StartupMode=[string]$service.StartMode;DependentServices=@();RequiredServices=@();
+        Elevated=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)}
+}
+
+function Get-WinCareServiceReview {
+    param([string]$Target)
+    if ($Target -notmatch '^(?<name>[\w.-]{1,128})\|(?<operation>Start|Stop|Restart|Automatic|Manual|Disabled)$') {
+        throw 'Select one service and a supported service operation.'
+    }
+    $operation=$Matches.operation
+    $snapshot=Get-WinCareServiceTarget -Name $Matches.name
+    $state=$snapshot.State
+    $mode=$snapshot.StartupMode
+    switch ($operation) {
+        'Start' { if ($state -ne 'Stopped' -or $mode -eq 'Disabled') {throw 'Select a stopped, enabled service.'}; $state='Running' }
+        'Stop' { if ($state -ne 'Running') {throw 'Select a running service.'}; $state='Stopped' }
+        'Restart' { if ($state -ne 'Running' -or $mode -eq 'Disabled') {throw 'Select a running, enabled service.'} }
+        'Automatic' { $mode='Auto' }
+        'Manual' { $mode='Manual' }
+        'Disabled' { if ($state -ne 'Stopped') {throw 'Stop the service before disabling its startup.'}; $mode='Disabled' }
+    }
+    if ($operation -ne 'Restart' -and $state -eq $snapshot.State -and $mode -eq $snapshot.StartupMode) {
+        throw 'The service is already in the requested state.'
+    }
+    $snapshot | Add-Member -NotePropertyMembers @{Operation=$operation;ProposedState=$state;ProposedMode=$mode}
+    return $snapshot
+}
+
+function Set-WinCareServiceState {
+    param([object]$Snapshot)
+    $fresh=Get-WinCareServiceTarget -Name $Snapshot.Name
+    if (-not $fresh.Elevated) { throw 'Select an elevated WinCare session for this exact service action.' }
+    if ($fresh.RegistrationHash -cne $Snapshot.RegistrationHash -or $fresh.State -cne $Snapshot.State -or
+        $fresh.StartupMode -cne $Snapshot.StartupMode) { throw 'The preview is stale. The service registration or state changed.' }
+    $controller=Get-Service -Name $fresh.Name -ErrorAction Stop
+    $detail='The service operation could not be verified. Inspect the current service state before retrying.'
+    try {
+        if ($fresh.State -eq 'Running' -and ($Snapshot.ProposedState -eq 'Stopped' -or $Snapshot.Operation -eq 'Restart')) {
+            Stop-Service -InputObject $controller -ErrorAction Stop
+            $controller.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Stopped,[timespan]::FromSeconds(10))
+        }
+        if ($fresh.StartupMode -ne $Snapshot.ProposedMode) {
+            $type=if($Snapshot.ProposedMode -eq 'Auto'){'Automatic'}else{$Snapshot.ProposedMode}
+            Set-Service -Name $fresh.Name -StartupType $type -ErrorAction Stop
+        }
+        if ($Snapshot.ProposedState -eq 'Running' -and ($fresh.State -eq 'Stopped' -or $Snapshot.Operation -eq 'Restart')) {
+            Start-Service -InputObject $controller -ErrorAction Stop
+            $controller.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Running,[timespan]::FromSeconds(10))
+        }
+    } catch {
+        return [pscustomobject]@{Verified=$false;Detail=$detail}
+    } finally {$controller.Dispose()}
+    try {
+        $actual=Get-WinCareServiceTarget -Name $fresh.Name
+        $verified=$actual.RegistrationHash -ceq $fresh.RegistrationHash -and $actual.State -ceq $Snapshot.ProposedState -and
+            $actual.StartupMode -ceq $Snapshot.ProposedMode
+        if ($verified) { $detail='The exact service running state and startup mode were verified.' }
+        return [pscustomobject]@{Verified=$verified;Detail=$detail}
+    } catch { return [pscustomobject]@{Verified=$false;Detail=$detail} }
 }
 
 function Test-WinCareTaskOwner {
@@ -327,12 +432,12 @@ function Get-WinCareWindowsActionReview {
                 return (Read-WinCareStartupTarget -Name $Target -Key $key)
             } finally { if($key){$key.Dispose()} }
         }
-        {$_ -in @('WinCare.Settings.Preview','WinCare.Settings.Extensions')} {
+        {$_ -in @('WinCare.Settings.Preview','WinCare.Settings.Extensions','WinCare.Settings.Preference')} {
             $setting=$script:Settings | Where-Object {$_.Id -ceq $Target} | Select-Object -First 1
             if (-not $setting) { throw 'Select a supported Windows setting.' }
             $record=Get-WinCareSettingRecord -Setting $setting
             if (-not $record.ActionId) { throw 'The setting is unavailable on this build or has an unexpected value type.' }
-            if ($Id -ceq 'WinCare.Settings.Extensions' -and $record.ActionId -cne $Id) { throw 'Select the supported Explorer file extension preference.' }
+            if ($Id -cne 'WinCare.Settings.Preview' -and $record.ActionId -cne $Id) { throw 'Select a supported Explorer preference and its current setting.' }
             return $record
         }
         'WinCare.Service.Restart' {
@@ -346,6 +451,7 @@ function Get-WinCareWindowsActionReview {
             $record | Add-Member -NotePropertyName RequiredServices -NotePropertyValue @($controller.ServicesDependedOn | ForEach-Object {$_.Name})
             return $record
         }
+        'WinCare.Service.Manage' { return (Get-WinCareServiceReview -Target $Target) }
         'WinCare.Task.Toggle' {
             return (Get-WinCareTaskTarget -Target $Target).Review
         }
@@ -354,4 +460,5 @@ function Get-WinCareWindowsActionReview {
 }
 
 Export-ModuleMember -Function Get-WinCareManagementInventory,Get-WinCareWindowsActionReview,Close-WinCareApplication,
-    Set-WinCareStartupRegistration,Test-WinCareStartupRecovery,Set-WinCareTaskEnabled,Set-WinCareExtensionPreference
+    Set-WinCareStartupRegistration,Test-WinCareStartupRecovery,Set-WinCareTaskEnabled,Set-WinCareExplorerPreference,
+    Get-WinCareServiceTarget,Set-WinCareServiceState

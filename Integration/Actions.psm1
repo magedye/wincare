@@ -12,6 +12,7 @@ $script:ActionDefinitions=@{
     'WinCare.Cache.Restore'=@{Title='Restore generated cache file';Risk='Low';Privilege='Current user';Ready=$true;Recovery='Requires the original protected custody record and an empty destination.';Effect='Return the retained file to its original cache path.'}
     'WinCare.Cache.Purge'=@{Title='Permanently remove retained cache file';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='No recovery through WinCare after permanent removal.';Effect='Delete one verified generated cache file from WinCare custody. A regenerated original remains untouched.'}
     'WinCare.Temp.Clean'=@{Title='Permanently clean one temporary file';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='An unremoved staged file is returned when its original path is free.';Effect='Stage the exact approved temporary file and run the pinned LSDR cleanup on its isolated folder.'}
+    'WinCare.Lsdr.ClearDns'=@{Title='Clear the host DNS client cache';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Applications repopulate the cache through subsequent name lookups.';Effect='Flush the DNS client cache for the workstation. Existing network settings remain in place.'}
     'WinCare.Process.Close'=@{Title='Close application gracefully';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Reopen the application manually if needed. The application may ask to save work.';Effect='Send a close request to the exact application window.'}
     'WinCare.Process.Terminate'=@{Title='Terminate one graphical application';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Reopen the application manually. Unsaved in-memory work can be lost.';Effect='Force the exact current-user application process to exit.'}
     'WinCare.Startup.Remove'=@{Title='Disable one startup registration';Risk='Medium';Privilege='Current user';Ready=$true;RecoveryAction='WinCare.Startup.Restore';Recovery='Restore the original value and registry type while the name is free.';Effect='Remove one current-user Run entry and retain its original registration.'}
@@ -19,11 +20,16 @@ $script:ActionDefinitions=@{
     'WinCare.Task.Toggle'=@{Title='Change scheduled task enablement';Risk='Medium';Privilege='Current user task access';Ready=$true;RecoveryAction='WinCare.Task.Restore';Recovery='Restore the previous enablement while the task definition is unchanged.';Effect='Set the exact task to the proposed enabled state. When enabled, its existing triggers can run it.'}
     'WinCare.Task.Restore'=@{Title='Restore scheduled task enablement';Risk='Medium';Privilege='Current user task access';Ready=$true;Recovery='A fresh task review can change the enabled state again.';Effect='Return the exact task to its previously recorded enabled state.'}
     'WinCare.Service.Restart'=@{Title='Restart one service';Risk='Medium';Privilege='Service control rights';Ready=$false;Recovery='Service availability and dependents must be checked; no general rollback.';Effect='Restart only the exact service after dependency review.'}
+    'WinCare.Service.Manage'=@{Title='Change one service';Risk='Medium';Privilege='Explicit elevated session';Ready=$true;RecoveryAction='WinCare.Service.Restore';Recovery='Restore the recorded running state or startup mode while the registration is unchanged.';Effect='Apply one approved operation to the exact eligible Local Service registration.'}
+    'WinCare.Service.Restore'=@{Title='Restore one service';Risk='Medium';Privilege='Explicit elevated session';Ready=$true;Recovery='A subsequent change requires a new review.';Effect='Return the exact service to its previously recorded running state and startup mode.'}
     'WinCare.App.Remove'=@{Title='Remove one installed application';Risk='Medium';Privilege='Depends on the application scope';Ready=$false;Recovery='Reinstallation may require the original installer or store entitlement.';Effect='Use the appropriate native package mechanism for the verified registration. Uninstall strings are never dispatched.'}
     'WinCare.App.RemoveMsi'=@{Title='Uninstall one current-user MSI application';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Reinstall from the original trusted package if needed. App data recovery depends on the installer.';Effect='Invoke Windows Installer for one eligible exact product code with restart suppressed.'}
+    'WinCare.App.RemoveAppx'=@{Title='Remove one current-user AppX application';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Reinstall from the original trusted source. Standard package removal can delete app data.';Effect='Remove the exact eligible current-user registration. Windows keeps development app data where supported.'}
     'WinCare.Settings.Preview'=@{Title='Change one Explorer preference';Risk='Low';Privilege='Current user';Ready=$false;Recovery='Restore the previous value or absence when the operation is qualified.';Effect='Change the exact current-user registry preference shown in the preview.'}
     'WinCare.Settings.Extensions'=@{Title='Change known file extension visibility';Risk='Low';Privilege='Current user';Ready=$true;RecoveryAction='WinCare.Settings.RestoreExtensions';Recovery='Restore the recorded value of the file-extension preference.';Effect='Change the exact current-user Explorer setting. The effect may require refreshing an Explorer window.'}
     'WinCare.Settings.RestoreExtensions'=@{Title='Restore known file extension visibility';Risk='Low';Privilege='Current user';Ready=$true;Recovery='A fresh review can change the preference again.';Effect='Restore the original current-user file-extension preference.'}
+    'WinCare.Settings.Preference'=@{Title='Change one Explorer preference';Risk='Low';Privilege='Current user';Ready=$true;RecoveryAction='WinCare.Settings.RestorePreference';Recovery='Restore the recorded value while the changed value is still present.';Effect='Save the selected current-user preference. Refresh Explorer if needed.'}
+    'WinCare.Settings.RestorePreference'=@{Title='Restore one Explorer preference';Risk='Low';Privilege='Current user';Ready=$true;Recovery='A fresh review can change the preference again.';Effect='Restore the exact previous Explorer preference.'}
 }
 
 function Get-WinCareActionStore {
@@ -77,7 +83,7 @@ function Write-WinCareActionAudit {
     if ($Outcome -and $Outcome.PSObject.Properties['RemovedAllocationBytes']) {
         $details | Add-Member -NotePropertyName RemovedAllocationBytes -NotePropertyValue $Outcome.RemovedAllocationBytes
     }
-    if ($Outcome -and $Id -in @('WinCare.Cache.Restore','WinCare.Cache.Purge','WinCare.Startup.Restore','WinCare.Task.Restore','WinCare.Settings.RestoreExtensions') -and $Outcome.RecoveryId) {
+    if ($Outcome -and $Id -in @('WinCare.Cache.Restore','WinCare.Cache.Purge','WinCare.Startup.Restore','WinCare.Task.Restore','WinCare.Settings.RestoreExtensions','WinCare.Settings.RestorePreference','WinCare.Service.Restore') -and $Outcome.RecoveryId) {
         $details | Add-Member -NotePropertyName RecoveryId -NotePropertyValue $Outcome.RecoveryId
     }
     $arguments=@{AuditPath=$Store;Action=$Id;Target=$Reference;Result=$Status;RiskLevel=$Risk;ApprovalState=$Approval;PreviewShown=($Status -ne 'Rejected');Details=$details}
@@ -88,9 +94,33 @@ function Get-WinCareLSDRActionCatalog {
     foreach ($entry in (Get-LsdrModuleRegistry) | Where-Object Kind -eq Remediation) {
         $manifest=$entry.Manifest
         $enabled=-not $manifest.PSObject.Properties['enabled'] -or [bool]$manifest.enabled
-        [pscustomobject]@{Kind='LSDR remediation';Name=$entry.DisplayName;Id=$entry.ModuleId;State=if($enabled){'Preview only'}else{'Restricted'}
+        $dns=$enabled -and $entry.ModuleId -ceq 'LSDR.REM.ClearDnsCache'
+        [pscustomobject]@{Kind='LSDR remediation';Name=$entry.DisplayName;Id=$entry.ModuleId;State=if($dns){'Available for review'}elseif($enabled){'Preview only'}else{'Restricted'}
             Detail=$manifest.description;Risk=$manifest.riskLevel;RequiresAdmin=$manifest.requiresAdmin;Recovery=$manifest.reversibility
-            ActionId=if($enabled){$entry.ModuleId};ActionTarget=''}
+            ActionId=if($dns){'WinCare.Lsdr.ClearDns'}elseif($enabled){$entry.ModuleId};ActionTarget=''}
+    }
+}
+
+function Invoke-WinCareDnsRemediation {
+    param([string]$Store,[string]$Reference)
+    $root=Join-Path $Store "$Reference.dnswork"
+    $null=New-Item -ItemType Directory -Path $root -ErrorAction Stop
+    try {
+        $context=[pscustomobject]@{RunId=[guid]::NewGuid().ToString();AuditPath=$Store;TempPath=$root;Mode='Operator';IsElevated=(Test-LsdrElevation)}
+        $config=Get-LsdrEffectiveConfig -DataRoot $root
+        $result=Invoke-LsdrRemediation -RuntimeContext $context -RemediationId 'LSDR.REM.ClearDnsCache' -Config $config -Target $Reference -ApproveRisk Low -Force
+        $status=$result.verification.PSObject.Properties['status']
+        $verified=$result.executionStatus -ceq 'Completed' -and $status -and $status.Value -ceq 'Verified'
+        $detail=if($verified){'LSDR confirmed the flush and verified that the DNS Client service is running.'}
+            else{"LSDR reported $($result.executionStatus). Review the audited result before trying again."}
+        return [pscustomobject]@{Verified=$verified;Detail=$detail}
+    } finally {
+        foreach($file in Get-ChildItem -LiteralPath $root -File -Force) {
+            if ($file.Name -match '^[a-f0-9-]{36}-(?:rem-input|rem-output|verify-output)\.json$') {
+                [IO.File]::Delete((Resolve-WinCareLocalPath -Path $file.FullName))
+            }
+        }
+        if (@(Get-ChildItem -LiteralPath $root -Force).Count -eq 0) { [IO.Directory]::Delete($root) }
     }
 }
 
@@ -133,6 +163,11 @@ function New-WinCareActionPreview {
             if ($purge) { Measure-WinCareCustodyRemoval -Snapshot $fresh } else { $fresh }
         }
         'WinCare.Temp.Clean' { Get-WinCareUserTempTarget -Path $Target }
+        'WinCare.Lsdr.ClearDns' {
+            if ($Target) { throw 'Select the host DNS cache action from Maintenance.' }
+            $preview=Get-WinCareLSDRActionPreview -Store $Store -ActionId 'LSDR.REM.ClearDnsCache' -Target ''
+            [pscustomobject]@{Name='Local DNS client cache';Scope='Entire local workstation';EnginePreview=$preview.EnginePreview}
+        }
         'WinCare.Startup.Restore' {
             $record=Read-WinCareProtectedAction -Store $Store -Id $Target -Kind recovery
             if (-not $record.PSObject.Properties['SourceAction'] -or $record.SourceAction -cne 'WinCare.Startup.Remove') {
@@ -154,23 +189,45 @@ function New-WinCareActionPreview {
             $fresh | Add-Member -NotePropertyName RecoveryId -NotePropertyValue $Target
             $fresh
         }
-        'WinCare.Settings.RestoreExtensions' {
+        {$_ -in @('WinCare.Settings.RestoreExtensions','WinCare.Settings.RestorePreference')} {
             $record=Read-WinCareProtectedAction -Store $Store -Id $Target -Kind recovery
-            if (-not $record.PSObject.Properties['SourceAction'] -or $record.SourceAction -cne 'WinCare.Settings.Extensions') {
-                throw 'Select a file-extension preference recovery record.'
+            $expected=if($ActionId -eq 'WinCare.Settings.RestoreExtensions'){'WinCare.Settings.Extensions'}else{'WinCare.Settings.Preference'}
+            if (-not $record.PSObject.Properties['SourceAction'] -or $record.SourceAction -cne $expected) {
+                throw 'Select a matching Explorer preference recovery record.'
             }
-            $fresh=Get-WinCareWindowsActionReview -Id 'WinCare.Settings.Extensions' -Target 'extensions'
-            if ($fresh.CurrentValue -ne $record.Snapshot.ProposedValue) { throw 'The preview is stale. The file-extension preference changed.' }
+            $fresh=Get-WinCareWindowsActionReview -Id $expected -Target $record.Snapshot.ActionTarget
+            if ($fresh.CurrentValue -ne $record.Snapshot.ProposedValue -or $fresh.ProposedValue -ne $record.Snapshot.CurrentValue) {
+                throw 'The preview is stale. The Explorer preference changed.'
+            }
             $fresh | Add-Member -NotePropertyName RecoveryId -NotePropertyValue $Target
+            $fresh
+        }
+        'WinCare.Service.Restore' {
+            $record=Read-WinCareProtectedAction -Store $Store -Id $Target -Kind recovery
+            if (-not $record.PSObject.Properties['SourceAction'] -or $record.SourceAction -cne 'WinCare.Service.Manage') {
+                throw 'Select a service recovery record.'
+            }
+            $fresh=Get-WinCareServiceTarget -Name $record.Snapshot.Name
+            if ($fresh.RegistrationHash -cne $record.Snapshot.RegistrationHash -or $fresh.State -cne $record.Snapshot.ProposedState -or
+                $fresh.StartupMode -cne $record.Snapshot.ProposedMode) { throw 'The preview is stale. The service no longer matches the previous action.' }
+            $fresh | Add-Member -NotePropertyMembers @{Operation='Recovery';ProposedState=$record.Snapshot.State;
+                ProposedMode=$record.Snapshot.StartupMode;RecoveryId=$Target}
             $fresh
         }
         'WinCare.App.Remove' { Get-WinCareApplicationReview -Target $Target }
         'WinCare.App.RemoveMsi' { Get-WinCareMsiTarget -Code $Target }
+        'WinCare.App.RemoveAppx' { Get-WinCareAppxTarget -Target $Target }
         default { Get-WinCareWindowsActionReview -Id $ActionId -Target $Target }
     }
     $expires=[datetime]::UtcNow.AddMinutes(5).ToString('o')
-    $state=if ($definition.Ready) {'Ready for review'} else {'Preview only'}
-    if ($definition.Ready) {
+    $isServiceAction=$ActionId -in @('WinCare.Service.Manage','WinCare.Service.Restore')
+    $ready=$definition.Ready -and (-not $isServiceAction -or $snapshot.Elevated)
+    $state=if($ready){'Ready for review'}elseif($isServiceAction){'Elevation required'}else{'Preview only'}
+    $planId=$null
+    $approvalText=$null
+    if ($ready) {
+        $planId=$id
+        $approvalText="APPROVE $id"
         $record=[pscustomobject]@{Version='1.0';Id=$id;ActionId=$ActionId;Snapshot=$snapshot;ExpiresUtc=$expires}
         Write-WinCareProtectedAction -Store $Store -Record $record -Kind plan
     }
@@ -181,15 +238,18 @@ function New-WinCareActionPreview {
         Privilege=$definition.Privilege;Recovery=$definition.Recovery;Target=$publicTarget;ActionId=$ActionId
         Verification=if($ActionId -ceq 'WinCare.Cache.Purge'){'Verify the exact custody file and its allocation before removal, then verify its absence.'}
             elseif($ActionId -ceq 'WinCare.Temp.Clean'){'Verify the exact file identity, age and hash. Require the LSDR result and verification for one staged deletion.'}
+            elseif($ActionId -ceq 'WinCare.Lsdr.ClearDns'){'Require the pinned LSDR operation result and verification of the DNS Client service.'}
             elseif($ActionId -ceq 'WinCare.App.RemoveMsi'){'Verify the cached MSI and confirm the exact installed product is absent.'}
+            elseif($ActionId -ceq 'WinCare.App.RemoveAppx'){'Verify the exact current-user package, dependency eligibility and registration absence.'}
             elseif($ActionId -like 'WinCare.Process.*'){'Verify the current-user application identity and observe whether the exact process exits.'}
             elseif($ActionId -like 'WinCare.Task.*'){'Check the task definition and original enabled state, then verify the new enabled state.'}
+            elseif($isServiceAction){'Verify exact service identity, dependencies, startup mode and running state.'}
             elseif($ActionId -like 'WinCare.Startup.*'){'Verify the exact registry name, value type, and registration presence or absence.'}
-            elseif($ActionId -in @('WinCare.Settings.Extensions','WinCare.Settings.RestoreExtensions')){'Read back the original value type and applied DWORD.'}
+            elseif($ActionId -like 'WinCare.Settings.*'){'Read back the original value type and applied DWORD.'}
             elseif($definition.Ready){'Check the source path, destination path, and exact SHA-256.'}else{'System-changing execution requires isolated qualification.'}
-        PlanId=if($definition.Ready){$id};ExpiresUtc=if($definition.Ready){$expires};
-        ConfirmWithButton=($definition.Ready -and $definition.Risk -ceq 'Low');
-        ApproveText=if($definition.Ready){"APPROVE $id"}}
+        PlanId=$planId;ExpiresUtc=if($ready){$expires};
+        ConfirmWithButton=($ready -and $definition.Risk -ceq 'Low');
+        ApproveText=$approvalText}
 }
 
 function Invoke-WinCareApprovedAction {
@@ -198,6 +258,9 @@ function Invoke-WinCareApprovedAction {
     $definition=$script:ActionDefinitions[$plan.ActionId]
     if (-not $definition -or -not $definition.Ready -or $plan.ActionId -cnotin @($script:ActionDefinitions.Keys)) {
         throw 'Select a qualified action. This operation is preview only.'
+    }
+    if ($plan.ActionId -in @('WinCare.Service.Manage','WinCare.Service.Restore') -and -not (Test-LsdrElevation)) {
+        throw 'Select an elevated WinCare session for this exact service action.'
     }
     $approvalKind=if($Approval -ceq "APPROVE $Id"){'ExactPhrase'}elseif($definition.Risk -ceq 'Low' -and $Approval -ceq "CONFIRM $Id"){'Confirmed'}
     if (-not $approvalKind) {
@@ -211,6 +274,7 @@ function Invoke-WinCareApprovedAction {
     [IO.File]::Move((Resolve-WinCareLocalPath -Path (Join-Path $Store "$Id.plan")),$claim)
     Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status Started -Approval $approvalKind -Risk $definition.Risk
     $recoveryAction=$definition['RecoveryAction']
+    if ($plan.ActionId -eq 'WinCare.Service.Manage' -and $plan.Snapshot.Operation -eq 'Restart') { $recoveryAction=$null }
     $priorId=if($plan.Snapshot.PSObject.Properties['RecoveryId']){$plan.Snapshot.RecoveryId}
     $quarantine=$plan.ActionId -ceq 'WinCare.Cache.Quarantine'
     try {
@@ -230,7 +294,10 @@ function Invoke-WinCareApprovedAction {
                 Set-WinCareStartupRegistration -Snapshot $plan.Snapshot -Restore
             }
             {$_ -in @('WinCare.Task.Toggle','WinCare.Task.Restore')} { Set-WinCareTaskEnabled -Snapshot $plan.Snapshot }
-            {$_ -in @('WinCare.Settings.Extensions','WinCare.Settings.RestoreExtensions')} { Set-WinCareExtensionPreference -Snapshot $plan.Snapshot }
+            {$_ -in @('WinCare.Service.Manage','WinCare.Service.Restore')} { Set-WinCareServiceState -Snapshot $plan.Snapshot }
+            {$_ -in @('WinCare.Settings.Extensions','WinCare.Settings.RestoreExtensions','WinCare.Settings.Preference','WinCare.Settings.RestorePreference')} {
+                Set-WinCareExplorerPreference -Snapshot $plan.Snapshot
+            }
             'WinCare.Cache.Purge' {
                 $null=Get-WinCareCacheTarget -Path $plan.Snapshot.Path -RecoveryId $priorId -InspectCustody
                 Measure-WinCareCustodyRemoval -Snapshot $plan.Snapshot -Apply
@@ -238,7 +305,9 @@ function Invoke-WinCareApprovedAction {
             'WinCare.Cache.Quarantine' { Move-WinCareCacheArtifact -Snapshot $plan.Snapshot -OperationId $Id }
             'WinCare.Cache.Restore' { Move-WinCareCacheArtifact -Snapshot $plan.Snapshot -OperationId $Id -Restore }
             'WinCare.Temp.Clean' { Invoke-WinCareTempCleanup -Snapshot $plan.Snapshot -OperationId $Id -Proof $Proof -Store $Store }
+            'WinCare.Lsdr.ClearDns' { Invoke-WinCareDnsRemediation -Store $Store -Reference $Id }
             'WinCare.App.RemoveMsi' { Remove-WinCareMsiApplication -Snapshot $plan.Snapshot }
+            'WinCare.App.RemoveAppx' { Remove-WinCareAppxApplication -Snapshot $plan.Snapshot }
             default { throw 'Select a qualified action. This operation is preview only.' }
         }
         $status=if($result.Verified){'Verified'}else{'Verification failed'}
@@ -288,6 +357,8 @@ function Get-WinCareActionHistory {
         if ($entry.action -and $script:ActionDefinitions.ContainsKey($entry.action) -and
             $entry.result -in @('Verified','Verification failed') -and -not $closed.Contains($entry.target)) {
             $recoveryAction=$script:ActionDefinitions[$entry.action]['RecoveryAction']
+            if ($entry.action -eq 'WinCare.Service.Manage' -and
+                (-not (Test-Path -LiteralPath (Join-Path (Split-Path -LiteralPath $AuditFile) "$($entry.target).recovery") -PathType Leaf))) {$recoveryAction=$null}
         }
         [pscustomobject]@{Kind='Audited action';Name=$entry.action;State=$entry.result;Detail=$entry.timestampUtc;Sequence=$entry.sequence;
             Risk=$entry.riskLevel;Approval=$entry.approvalState;Reference=if($entry.target -cmatch '^[a-f0-9]{32}$'){$entry.target};

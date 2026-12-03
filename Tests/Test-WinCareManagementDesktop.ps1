@@ -219,14 +219,14 @@ if (-not $Focused) {
         & $go 'cleanup-review'; $inputBox.Text=$alias; & $click
     };After={if ((Get-FileHash -LiteralPath $candidate).Hash -ne $candidateHash) {throw 'Reparse refusal changed the source.'}}})
     $steps.Add(@{Name='Read current Explorer preferences';Before={& $go 'windows-settings'; & $click};After={& $row 'Show hidden files'}})
-    $steps.Add(@{Name='Preview a Windows preference with no execution path';Before={& $click 'PreviewAction'};After={
-        if ($viewResults.SelectedItem.State -ne 'Preview only' -or $viewResults.SelectedItem.Raw.PlanId) {throw 'Unqualified preference can be applied.'}
+    $steps.Add(@{Name='Review a fixed Windows preference without applying it';Before={& $click 'PreviewAction'};After={
+        if ($viewResults.SelectedItem.State -ne 'Ready for review' -or -not $viewResults.SelectedItem.Raw.PlanId) {throw 'The fixed preference did not produce a review.'}
     }})
     $steps.Add(@{Name='Read protected and eligible maintenance definitions';Before={& $go maintenance; & $click};After={
         $restricted=@($viewResults.Items | Where-Object {$_.Id -eq 'LSDR.REM.ClearWindowsUpdateDownloadCache'})
         if ($restricted.Count -eq 1 -and $restricted[0].State -ne 'Restricted') {throw 'Windows Update cache was offered for execution.'}
-        $selected=$viewResults.Items | Where-Object {$_.Id -eq 'LSDR.REM.ClearDnsCache'} | Select-Object -First 1
-        if (-not $selected) {throw 'Missing DNS remediation definition.'}
+        $selected=$viewResults.Items | Where-Object {$_.Id -eq 'LSDR.REM.RepairSystemFiles'} | Select-Object -First 1
+        if (-not $selected) {throw 'Missing system-file remediation definition.'}
         $viewResults.SelectedItem=$selected
     }})
     $steps.Add(@{Name='Preview through the LSDR remediation engine';Before={& $click 'PreviewAction'};After={

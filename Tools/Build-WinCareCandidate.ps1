@@ -39,7 +39,8 @@ if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $artifact) -or (
 $null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Docs'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
 foreach ($file in @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json',
         'Docs/Unified-UI-Coverage.md','Docs/Management-Coverage.md','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1',
-        'Tests/Test-WinCareUnifiedDesktop.ps1','Tests/Test-WinCareManagementDesktop.ps1','Tests/New-WinCareMsiFixture.ps1')) {
+        'Tests/Test-WinCareUnifiedDesktop.ps1','Tests/Test-WinCareManagementDesktop.ps1','Tests/New-WinCareMsiFixture.ps1',
+        'Tests/Test-WinCareRemainingDesktop.ps1','Tests/Invoke-WinCareServiceQualification.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
 Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
