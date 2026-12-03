@@ -9,18 +9,18 @@ function ConvertTo-WinCareRecordRow {
         $property=$Entry.PSObject.Properties[$key]
         if ($property) { $values[$key]=$property.Value }
     }
-    $name=$values.Name
+    $name=$values['Name']
     if (-not $name) {
-        $name=@($values.DisplayName,$values.GroupLabel,$values.Label,$values.Terminal,$values.Project,$values.ProjectPath,$values.Id |
+        $name=@($values['DisplayName'],$values['GroupLabel'],$values['Label'],$values['Terminal'],$values['Project'],$values['ProjectPath'],$values['Id'] |
             Where-Object { $_ } | Select-Object -First 1) -join ''
     }
-    $detail=$values.Detail
-    if ($values.ContainsKey('SentBytes')) { $detail="Sent $($values.SentBytes) B; received $($values.ReceivedBytes) B" }
+    $detail=$values['Detail']
+    if ($values.ContainsKey('SentBytes')) { $detail="Sent $($values['SentBytes']) B; received $($values['ReceivedBytes']) B" }
     [pscustomobject]@{
-        Kind=if ($values.Kind) {$values.Kind} else {$Label}
+        Kind=if ($values['Kind']) {$values['Kind']} else {$Label}
         Name=if ($name) {$name} else {$Label}
-        Source=if ($values.Source) {$values.Source} else {$Origin}
-        State=if ($values.State) {$values.State} else {$values.Status}
+        Source=if ($values['Source']) {$values['Source']} else {$Origin}
+        State=if ($values['State']) {$values['State']} else {$values['Status']}
         Detail=$detail; Raw=$Entry
     }
 }
