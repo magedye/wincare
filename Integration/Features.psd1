@@ -1,5 +1,5 @@
 ﻿@{
-    Version = '4.1.0-rc.4'
+    Version = '4.2.0-rc.1'
     Items = @(
         @{ Id='readiness'; Name='Readiness'; Route='Readiness'; Input='None'; Seconds=45; Description='Check permissions and evidence sources.' }
         @{ Id='system'; Name='System health'; Route='System'; Input='None'; Seconds=20; Description='Review Windows uptime, available physical memory and local disk capacity.' }
@@ -29,7 +29,16 @@
         @{ Id='report'; Name='Export new snapshot'; Route='Report'; Input='Folder'; Seconds=180; AutomationOnly=$true; Description='Collect a snapshot and save local HTML, JSON and CSV reports to the selected folder.' }
         @{ Id='compare'; Name='Compare snapshots'; Route='Compare'; Input='Pair'; Seconds=240; Description='Compare two comparable JSON snapshots up to 16 MiB each. Large reports may take several minutes.' }
         @{ Id='package'; Name='Engine verification'; Route='Package'; Input='None'; Seconds=45; Description='Verify the pinned LSDR engine and its distribution profile.' }
-        @{ Id='management'; Name='Management catalog'; Route='Management'; Input='None'; Seconds=15; Description='Review legacy customization and application management capabilities and their availability.' }
+        @{ Id='management'; Name='Legacy management catalog'; Route='Management'; Input='None'; Seconds=15; Description='Review legacy customization and application management capabilities and their availability.' }
+        @{ Id='startup-items'; Name='Startup entries'; Route='Startup'; Input='None'; Seconds=30; Description='Review current-user startup registrations and local executable availability.' }
+        @{ Id='scheduled-tasks'; Name='Scheduled tasks'; Route='Tasks'; Input='None'; Seconds=40; Description='Review exact task identities, triggers and protection status.' }
+        @{ Id='windows-services'; Name='Windows services'; Route='Services'; Input='None'; Seconds=35; Description='Review service state and startup mode. Preview an eligible service to inspect its dependencies.' }
+        @{ Id='cleanup-review'; Name='Cleanup review'; Route='CleanupReview'; Input='Root'; Seconds=30; Description='Inspect a local pytest project for specific reproducible cache files that can be quarantined and restored.' }
+        @{ Id='windows-settings'; Name='Windows customization'; Route='Settings'; Input='None'; Seconds=20; Description='Review and preview supported Explorer and taskbar preferences for the current user.' }
+        @{ Id='maintenance'; Name='Maintenance and repair'; Route='Maintenance'; Input='None'; Seconds=40; Description='Review available LSDR remediation previews, permissions and recovery limitations.' }
+        @{ Id='action-preview'; Name='Action preview'; Route='ActionPreview'; Input='ActionPair'; Seconds=45; Description='Review an exact target and the expected outcome. Only qualified actions can advance to approval.' }
+        @{ Id='action-apply'; Name='Apply a reviewed action'; Route='ActionApply'; Input='ActionPair'; Seconds=60; Description='Enter the review ID and the exact approval phrase. A preview can be used once within five minutes.' }
+        @{ Id='action-history'; Name='Action history and recovery'; Route='ActionHistory'; Input='None'; Seconds=40; Description='Review the current audit chain, verified results and recovery records.' }
     )
     Settings = @{
         Diagnostics = @(@{Key='Profile';Label='Health profile';Default='Quick';Choices=@('Quick','Standard','Full','Custom')})

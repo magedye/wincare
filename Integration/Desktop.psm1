@@ -100,7 +100,15 @@ function New-WinCareWindow {
           <TextBlock Text="Windows management" Foreground="#D2E1EF"/>
         </StackPanel>
         <TextBlock x:Name="Version" DockPanel.Dock="Bottom" Foreground="#D2E1EF" Margin="0,12,0,0"/>
-        <ListBox x:Name="Navigation" DisplayMemberPath="Name" AutomationProperties.Name="Features"/>
+        <ListBox x:Name="Navigation" DisplayMemberPath="Name" AutomationProperties.Name="Features" VirtualizingPanel.IsVirtualizingWhenGrouping="True">
+          <ListBox.GroupStyle>
+            <GroupStyle>
+              <GroupStyle.HeaderTemplate>
+                <DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="5,8,0,3" Foreground="#233B51"/></DataTemplate>
+              </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+          </ListBox.GroupStyle>
+        </ListBox>
       </DockPanel>
     </Border>
     <Grid Grid.Column="1" Margin="24,20">
@@ -124,6 +132,7 @@ function New-WinCareWindow {
           <TextBox x:Name="Other" AutomationProperties.Name="Second request input"/>
         </DockPanel>
         <WrapPanel x:Name="OptionsPanel" Margin="0,0,0,4"/>
+        <TextBlock x:Name="ApprovalHint" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,2,0,5"/>
         <DockPanel Margin="0,4,0,8">
           <Button x:Name="Collect" Content="_Collect" Width="94" Height="29" Margin="0,0,8,0"/>
           <Button x:Name="Cancel" Content="Ca_ncel" Width="82" Height="29" Margin="0,0,12,0" IsEnabled="False"/>
@@ -151,6 +160,9 @@ function New-WinCareWindow {
         <Button x:Name="UseBefore" Content="Set as before" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="UseAfter" Content="Set as after" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="InspectCurrent" Content="Inspect current record" Padding="6,1" Visibility="Collapsed"/>
+        <Button x:Name="PreviewAction" Content="Preview action" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
+        <Button x:Name="PreviewTerminate" Content="Preview termination" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
+        <Button x:Name="PrepareApproval" Content="Review approval" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
       </WrapPanel>
       <TextBox Grid.Row="5" x:Name="Evidence" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="Selected evidence"/>
       <Expander Grid.Row="6" x:Name="ReportPanel" Header="Export displayed evidence" IsEnabled="False" Margin="0,7,0,0">
@@ -168,7 +180,8 @@ function New-WinCareWindow {
     try { $window=[Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Close() }
     $view=@{}
     foreach ($name in @('Version','Navigation','Heading','Description','InputLabel','Input','OtherLabel','Other','Collect','Cancel','Filter','Busy','Status','Results','Evidence',
-            'Browse','BrowseOther','OptionsPanel','Kinds','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ReportPanel','Export','ExportFolder','BrowseExport')) {
+            'Browse','BrowseOther','OptionsPanel','Kinds','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ReportPanel','Export','ExportFolder','BrowseExport',
+            'ApprovalHint','PreviewAction','PreviewTerminate','PrepareApproval')) {
         $view[$name]=$window.FindName($name)
     }
     $dispatcher=@{Active=$null; Cache=[ordered]@{}; Closing=$false; Last=$null; Collection=$null;
@@ -207,12 +220,38 @@ function New-WinCareWindow {
             $time=' | Observed: ' + ([datetimeoffset]$response.result.completedAtUtc).ToString('u')
             $quality=' | Quality: ' + $response.result.dataQuality
         }
-        $view.Collect.Content=if ($dispatcher.Page -eq 'baseline') {'_Save'} elseif ($response.result) {'_Refresh'} else {'_Collect'}
+        $view.Collect.Content=switch ($dispatcher.Page) {
+            'baseline' {'_Save'} 'action-preview' {'_Preview'} 'action-apply' {'_Apply'}
+            default {if ($response.result) {'_Refresh'} else {'_Collect'}}
+        }
         $view.Status.Text=('{0}{1}{2} | {3} rows | {4} ms {5}' -f $response.status,$quality,$time,$wrapper.Count,$response.elapsedMs,$response.message).Trim()
-        $view.ReportPanel.IsEnabled=$response.status -in @('Completed','Partial') -and $null -ne $response.result -and $response.feature -ne 'package'
+        $private=$response.result -and $response.result.PSObject.Properties['privateEvidence'] -and $response.result.privateEvidence
+        $view.ReportPanel.IsEnabled=$response.status -in @('Completed','Partial') -and $null -ne $response.result -and $response.feature -ne 'package' -and -not $private
+        if ($dispatcher.Page -in @('action-preview','action-apply') -and $view.Results.Items.Count -gt 0) { $view.Results.SelectedIndex=0 }
     }.GetNewClosure()
     $view.Filter.Add_TextChanged({ if ($dispatcher.Collection) { $dispatcher.Collection.Refresh() } }.GetNewClosure())
     $view.Kinds.Add_SelectionChanged({ if ($dispatcher.Collection) { $dispatcher.Collection.Refresh() } }.GetNewClosure())
+    $getAction={
+        param($row)
+        if (-not $row) { return }
+        $raw=$row.Raw
+        if ($raw.PSObject.Properties['ActionId'] -and $raw.ActionId -and $raw.PSObject.Properties['ActionTarget']) {
+            return [pscustomobject]@{Id=$raw.ActionId;Target=[string]$raw.ActionTarget}
+        }
+        if ($row.Kind -eq 'Process' -and $dispatcher.Page -in @('inventory','search','projects','port') -and
+            $raw.PSObject.Properties['ProcessId'] -and $raw.PSObject.Properties['CreationDate'] -and $raw.CreationDate) {
+            $date=[string]$raw.CreationDate
+            if ($raw.CreationDate -is [datetime]) { $date=$raw.CreationDate.ToUniversalTime().ToString('o') }
+            if ($date -match '^[0-9T:.Z+-]{16,35}$') {
+                return [pscustomobject]@{Id='WinCare.Process.Close';Target="$($raw.ProcessId)|$date"}
+            }
+        }
+        if ($row.Kind -eq 'Recommendation' -and $raw.PSObject.Properties['canPreview'] -and $raw.canPreview -and
+            $raw.PSObject.Properties['remediationId'] -and $raw.remediationId -match '^LSDR\.REM\.[A-Za-z]+$') {
+            $target=if ($raw.remediationId -ceq 'LSDR.REM.RestartAllowedService' -and $raw.PSObject.Properties['target']) {[string]$raw.target} else {''}
+            return [pscustomobject]@{Id=$raw.remediationId;Target=$target}
+        }
+    }.GetNewClosure()
     $view.Results.Add_SelectionChanged({
         $row=$view.Results.SelectedItem
         if ($row) { $view.Evidence.Text=($row.Raw | ConvertTo-Json -Depth 20) } else { $view.Evidence.Clear() }
@@ -225,6 +264,11 @@ function New-WinCareWindow {
         $view.UseBefore.Visibility=if ($saved -or $baseline) {'Visible'} else {'Collapsed'}
         $view.OpenRun.Visibility=$view.UseAfter.Visibility=$view.SaveBaseline.Visibility=if ($saved) {'Visible'} else {'Collapsed'}
         $view.InspectCurrent.Visibility=if ($current) {'Visible'} else {'Collapsed'}
+        $action=& $getAction $row
+        $view.PreviewAction.Visibility=if ($action) {'Visible'} else {'Collapsed'}
+        $view.PreviewTerminate.Visibility=if ($action -and $action.Id -eq 'WinCare.Process.Close') {'Visible'} else {'Collapsed'}
+        $view.PrepareApproval.Visibility=if ($row -and $dispatcher.Page -eq 'action-preview' -and
+            $row.Raw.PSObject.Properties['PlanId'] -and $row.Raw.PlanId) {'Visible'} else {'Collapsed'}
     }.GetNewClosure())
     $readOptions={
         $values=@{}
@@ -238,12 +282,15 @@ function New-WinCareWindow {
         $item=$view.Navigation.SelectedItem
         if (-not $item) { return }
         if ($dispatcher.Page) {
-            $dispatcher.Inputs[$dispatcher.Page]=@{Input=$view.Input.Text;Other=$view.Other.Text;Options=(&$readOptions)}
+            $otherValue=if ($dispatcher.Page -eq 'action-apply') {''} else {$view.Other.Text}
+            $dispatcher.Inputs[$dispatcher.Page]=@{Input=$view.Input.Text;Other=$otherValue;Options=(&$readOptions)}
         }
         $dispatcher.Page=$item.Id
         $remembered=$dispatcher.Inputs[$item.Id]
         $view.Heading.Text=$item.Name
         $view.Description.Text=$item.Description
+        $view.ApprovalHint.Text=''
+        $view.ApprovalHint.Visibility='Collapsed'
         $view.Input.Text=if ($remembered) {$remembered.Input} else {''}
         $view.Other.Text=if ($remembered) {$remembered.Other} else {''}
         $view.InputLabel.Text=switch ($item.Input) {
@@ -251,8 +298,13 @@ function New-WinCareWindow {
             'Pair' {'Before snapshot JSON path'} 'Json' {'Inspector JSON report path'} 'Script' {'Local text script path'} 'Folder' {'Existing local export folder'} 'Port' {'Local port number'}
             'Record' {'Inspector record identifier'} 'OptionalModules' {'Custom module IDs (comma-separated)'} 'Scenario' {'Symptom ID'}
             'Run' {'Run ID'} 'Baseline' {'Run ID'} 'RunPair' {'Before run ID or baseline name'} 'Query' {'Search phrase'} default {''}
+            'ActionPair' {if ($item.Id -eq 'action-preview') {'Action ID'} else {'Review ID'}}
         }
-        $view.OtherLabel.Text=switch ($item.Input) {'Pair' {'After snapshot JSON path'} 'Baseline' {'Baseline name'} 'RunPair' {'After run ID'} default {''}}
+        $view.OtherLabel.Text=switch ($item.Input) {
+            'Pair' {'After snapshot JSON path'} 'Baseline' {'Baseline name'} 'RunPair' {'After run ID'}
+            'ActionPair' {if ($item.Id -eq 'action-preview') {'Exact target'} else {'Approval phrase'}}
+            default {''}
+        }
         $view.InputLabel.Visibility=$view.Input.Visibility=if ($item.Input -eq 'None') { 'Collapsed' } else { 'Visible' }
         $view.OtherLabel.Visibility=$view.Other.Visibility=if ($view.OtherLabel.Text) {'Visible'} else {'Collapsed'}
         [Windows.Automation.AutomationProperties]::SetName($view.Input,$view.InputLabel.Text)
@@ -297,7 +349,10 @@ function New-WinCareWindow {
             $view.ReportPanel.IsEnabled=$false
             $view.Kinds.ItemsSource=@('All kinds')
             $view.Kinds.SelectedIndex=0
-            $view.Collect.Content=if ($item.Id -eq 'baseline') {'_Save'} elseif ($item.Id -in @('run','open-snapshot')) {'_Open'} else {'_Collect'}
+            $view.Collect.Content=switch ($item.Id) {
+                'baseline' {'_Save'} 'action-preview' {'_Preview'} 'action-apply' {'_Apply'}
+                {$_ -in @('run','open-snapshot')} {'_Open'} default {'_Collect'}
+            }
             $view.Status.Text=''
         }
     }.GetNewClosure())
@@ -313,10 +368,11 @@ function New-WinCareWindow {
             $dispatcher.Exporting=$null -ne $ExportResponse
             $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$false
             $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$view.ReportPanel.IsEnabled=$false
-            foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent')) { $view[$key].IsEnabled=$false }
-            $view.Cancel.IsEnabled=$true
+            foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PrepareApproval')) { $view[$key].IsEnabled=$false }
+            $view.Cancel.IsEnabled=$dispatcher.Page -ne 'action-apply'
+            if ($dispatcher.Page -eq 'action-apply') { $view.Other.Clear() }
             $view.Busy.Visibility='Visible'
-            $view.Status.Text=if ($ExportResponse) {'Exporting evidence...'} else {'Collecting evidence...'}
+            $view.Status.Text=if ($ExportResponse) {'Exporting evidence...'} elseif ($dispatcher.Page -eq 'action-apply') {'Applying and verifying the reviewed action...'} else {'Collecting evidence...'}
             $timer.Start()
         } catch { $view.Status.Text='The request could not start.' }
     }.GetNewClosure()
@@ -370,8 +426,30 @@ function New-WinCareWindow {
     $view.SaveBaseline.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate baseline; $view.Input.Text=$id }.GetNewClosure())
     $view.UseBefore.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate compare-runs; $view.Input.Text=$id }.GetNewClosure())
     $view.UseAfter.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate compare-runs; $view.Other.Text=$id }.GetNewClosure())
+    $openPreview={
+        param([switch]$Terminate)
+        $action=& $getAction $view.Results.SelectedItem
+        if (-not $action) { return }
+        $id=if ($Terminate) {'WinCare.Process.Terminate'} else {$action.Id}
+        & $navigate action-preview
+        $view.Input.Text=$id
+        $view.Other.Text=$action.Target
+        if ($id -ne 'LSDR.REM.RestartAllowedService' -or $action.Target) { & $begin }
+    }.GetNewClosure()
+    $view.PreviewAction.Add_Click({ & $openPreview }.GetNewClosure())
+    $view.PreviewTerminate.Add_Click({ & $openPreview -Terminate }.GetNewClosure())
+    $view.PrepareApproval.Add_Click({
+        $plan=$view.Results.SelectedItem.Raw
+        if (-not $plan.PlanId) { return }
+        & $navigate action-apply
+        $view.Input.Text=$plan.PlanId
+        $view.Other.Clear()
+        $view.ApprovalHint.Text=$plan.Name + '. ' + $plan.Detail + ' Type ' + $plan.ApproveText
+        $view.ApprovalHint.Visibility='Visible'
+        $null=$view.Other.Focus()
+    }.GetNewClosure())
     $view.Cancel.Add_Click({
-        if ($dispatcher.Active) {
+        if ($dispatcher.Active -and $dispatcher.Page -ne 'action-apply') {
             & $stop -Operation $dispatcher.Active
             $view.Cancel.IsEnabled=$false
             $view.Status.Text='Cancelling collection...'
@@ -384,7 +462,7 @@ function New-WinCareWindow {
         $dispatcher.Active=$null
         $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$true
         $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$true
-        foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent')) { $view[$key].IsEnabled=$true }
+        foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PrepareApproval')) { $view[$key].IsEnabled=$true }
         $view.Cancel.IsEnabled=$false
         $view.Busy.Visibility='Collapsed'
         if ($dispatcher.Exporting) {
@@ -409,10 +487,31 @@ function New-WinCareWindow {
         if ($dispatcher.Active) {
             $event.Cancel=$true
             $dispatcher.Closing=$true
-            & $stop -Operation $dispatcher.Active
+            if ($dispatcher.Page -ne 'action-apply') { & $stop -Operation $dispatcher.Active }
         }
     }.GetNewClosure())
-    $view.Navigation.ItemsSource=@($catalog.Items | Where-Object { -not $_.ContainsKey('AutomationOnly') } | ForEach-Object { [pscustomobject]$_ })
+    $groups=[ordered]@{
+        'Dashboard and settings'=@('readiness','package')
+        'System health'=@('system','diagnostics','scenario','diagnostic-catalog')
+        'Processes and resources'=@('resources','inventory','record','search','watch','script-inspection')
+        'Startup and history'=@('startup-items','scheduled-tasks','history')
+        'Projects and development'=@('projects','project-packages')
+        'Network and data usage'=@('network','port','connections','srum')
+        'Applications'=@('applications')
+        'Storage and cleanup'=@('workspace','cleanup-review')
+        'Customization and privacy'=@('windows-settings','management')
+        'Maintenance and repair'=@('windows-services','maintenance','action-preview','action-apply')
+        'Reports and audit'=@('runs','run','baseline','compare-runs','open-snapshot','compare','action-history')
+    }
+    $items=@(foreach ($group in $groups.Keys) {
+        foreach ($id in $groups[$group]) {
+            $item=$catalog.Items | Where-Object Id -CEQ $id | Select-Object -First 1
+            if ($item) { [pscustomobject]($item.Clone()+@{Group=$group}) }
+        }
+    })
+    $navigation=[Windows.Data.ListCollectionView]::new($items)
+    $navigation.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('Group'))
+    $view.Navigation.ItemsSource=$navigation
     $view.Navigation.SelectedIndex=0
     return $window
 }

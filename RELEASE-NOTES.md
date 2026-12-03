@@ -1,4 +1,8 @@
-# WinCare 4.1.0-rc.4 local release candidate
+# WinCare 4.2.0-rc.1 local release candidate
+
+The unified desktop adds inspection and governed previews for startup, scheduled tasks, services, installed applications, Explorer preferences and LSDR maintenance. The qualified execution scope is one-file pytest cache quarantine and restoration under an explicitly selected local project. The pinned LSDR 0.2.0-rc.7 engine is unchanged. [Management coverage and recovery](Docs/Management-Coverage.md).
+
+## WinCare 4.1.0-rc.4
 
 The desktop adds health profiles, symptom and Custom module selection, stored diagnostic runs, named baselines and comparisons. Inspector views expose scoped discovery, search, configurable history, process watch, connection investigation and saved report opening. Users can filter and inspect evidence or export the displayed response directly. The pinned LSDR 0.2.0-rc.7 engine corrects persisted comparison under Windows PowerShell 5.1. See [desktop coverage](Docs/Unified-UI-Coverage.md).
 
