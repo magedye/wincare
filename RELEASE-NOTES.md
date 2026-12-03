@@ -1,10 +1,12 @@
-# WinCare 4.2.0-rc.4 local release candidate
+# WinCare 4.2.0-rc.4
 
 Review start, stop, restart and startup mode changes for eligible standalone Local Service registrations. Use an explicitly elevated WinCare session to approve individual service actions. The standard session keeps service actions in review mode. Dependencies and protected services are refused.
 
-Remove eligible current-user AppX registrations and use their original trusted source for reinstallation. Cleanup review supports direct TypeScript incremental compiler caches alongside the existing pytest and Python cache formats. Windows customization adds reversible hidden-file visibility and taskbar alignment. Maintenance can flush the DNS cache through the pinned LSDR engine after explicit approval.
+Remove eligible standalone current-user AppX registrations and reinstall from the original trusted source outside WinCare. Qualification used a disposable development registration. Store and enterprise removal scenarios and application-data recovery are outside the qualified scope. Cleanup review supports direct TypeScript incremental compiler caches alongside the existing pytest and Python cache formats. Windows customization adds reversible hidden-file visibility and taskbar alignment. Maintenance can flush the host DNS cache through the pinned LSDR engine after explicit approval.
 
-Operational scope applies to the tested Windows workstation. [Management coverage and recovery](Docs/Management-Coverage.md).
+Operational scope applies to the tested Windows 11 workstation and documented target classes. Protected or dependent services, unqualified app packages and cleanup targets, high-risk repairs, unrestricted restoration and credential-vault activation remain restricted. See [management coverage and recovery](Docs/Management-Coverage.md) and the [qualification record](Docs/Qualification/WinCare-4.2.0-rc.4.md).
+
+Standard is the default download. Signed is optional for managed AllSigned hosts with existing publisher trust. Compare the ZIP SHA-256 against `SHA256SUMS.txt`, extract the entire archive and open `Run.bat`. Follow the host's effective Windows PowerShell policy. The GitHub prerelease distributes the exact qualified archives from `4c9b78cea5e3d379f50625ca4a1b2ac9b2d6b0ae`. The embedded `LocalCandidate` field and packaged documentation retain their qualification-time values. The tagged repository includes the final release documentation. Both packages pin the separately executable LSDR `0.2.0-rc.7`.
 
 ## WinCare 4.2.0-rc.3
 
