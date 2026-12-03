@@ -133,7 +133,9 @@ function Get-WinCareProcessReview {
     if ($process.ExecutablePath) {
         try { $path=Resolve-WinCareLocalPath -Path $process.ExecutablePath } catch { $path=$null }
     }
-    if (-not $sameUser -or -not $path -or $process.SessionId -eq 0 -or
+    $current=[Diagnostics.Process]::GetCurrentProcess()
+    try { $session=$current.SessionId } finally { $current.Dispose() }
+    if (-not $sameUser -or -not $path -or $process.SessionId -eq 0 -or $process.SessionId -ne $session -or
         $path.StartsWith($env:WINDIR.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -or
         $process.Name -match '^(powershell|pwsh|cmd|csrss|services|lsass|winlogon|wininit|smss|explorer|msmpeng|mssense)\.exe$') {
         throw 'The process is protected or its current-user ownership is unverified.'
@@ -144,17 +146,51 @@ function Get-WinCareProcessReview {
     $hasWindow=$false
     try {
         $live=Get-Process -Id $number -ErrorAction Stop
-        $hasWindow=$live.MainWindowHandle -ne [IntPtr]::Zero
+        try { $hasWindow=$live.MainWindowHandle -ne [IntPtr]::Zero }
+        finally { $live.Dispose() }
     } catch { $hasWindow=$false }
     [pscustomobject]@{Name=$process.Name;ProcessId=$number;CreationUtc=$creation.UtcDateTime.ToString('o');
         ParentProcessId=$process.ParentProcessId;WorkingSetBytes=$process.WorkingSetSize;Executable=$path
         Authenticode=$signatureStatus;GracefulWindowAvailable=$hasWindow;CurrentUser=$true;Protected=$false}
 }
 
+function Close-WinCareApplication {
+    param([object]$Snapshot)
+    $fresh=Get-WinCareProcessReview -Target "$($Snapshot.ProcessId)|$($Snapshot.CreationUtc)"
+    if ($fresh.Executable -ine $Snapshot.Executable -or -not $fresh.GracefulWindowAvailable) {
+        throw 'The process observation is stale or the application no longer has a main window.'
+    }
+    $process=Get-Process -Id $fresh.ProcessId -ErrorAction Stop
+    $current=[Diagnostics.Process]::GetCurrentProcess()
+    try {
+        # Open and hold the process handle while checking identity and waiting for this exact instance.
+        $null=$process.Handle
+        $observed=[datetimeoffset]::Parse($fresh.CreationUtc).UtcDateTime
+        $actual=$process.StartTime.ToUniversalTime()
+        if ([Math]::Abs($actual.Ticks-$observed.Ticks) -gt 9 -or $process.SessionId -ne $current.SessionId -or
+            $process.MainModule.FileName -ine $fresh.Executable -or $process.HasExited) {
+            throw 'The process observation is stale or the application is outside the current interactive session.'
+        }
+        $sent=$process.CloseMainWindow()
+        $closed=$sent -and $process.WaitForExit(6000)
+        $message=if ($closed) {'The application received a close request and the exact process exited.'}
+            elseif($sent){'The application did not exit within six seconds. Check for a prompt in the application.'}
+            else{'The application did not accept the close request.'}
+        return [pscustomobject]@{Verified=$closed;Detail=$message;CloseRequested=$sent;Bytes=$null;ReclaimedBytes=$null;RecoveryId=$null}
+    } finally {
+        $process.Dispose()
+        $current.Dispose()
+    }
+}
+
 function Get-WinCareWindowsActionReview {
     param([string]$Id,[string]$Target)
     switch ($Id) {
-        'WinCare.Process.Close' { return (Get-WinCareProcessReview -Target $Target) }
+        'WinCare.Process.Close' {
+            $review=Get-WinCareProcessReview -Target $Target
+            if (-not $review.GracefulWindowAvailable) { throw 'Select an eligible application that has a main window.' }
+            return $review
+        }
         'WinCare.Process.Terminate' { return (Get-WinCareProcessReview -Target $Target) }
         'WinCare.Startup.Remove' {
             if ($Target -notmatch '^[^|\\/\x00-\x1F]{1,180}$') { throw 'Select an exact current-user startup entry.' }
@@ -203,4 +239,4 @@ function Get-WinCareWindowsActionReview {
     throw 'Select a registered Windows action.'
 }
 
-Export-ModuleMember -Function Get-WinCareManagementInventory,Get-WinCareWindowsActionReview
+Export-ModuleMember -Function Get-WinCareManagementInventory,Get-WinCareWindowsActionReview,Close-WinCareApplication

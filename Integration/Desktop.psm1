@@ -162,6 +162,7 @@ function New-WinCareWindow {
         <Button x:Name="InspectCurrent" Content="Inspect current record" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="PreviewAction" Content="Preview action" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="PreviewTerminate" Content="Preview termination" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
+        <Button x:Name="PreviewPurge" Content="Review permanent removal" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
         <Button x:Name="PrepareApproval" Content="Review approval" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
       </WrapPanel>
       <TextBox Grid.Row="5" x:Name="Evidence" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="Selected evidence"/>
@@ -181,11 +182,11 @@ function New-WinCareWindow {
     $view=@{}
     foreach ($name in @('Version','Navigation','Heading','Description','InputLabel','Input','OtherLabel','Other','Collect','Cancel','Filter','Busy','Status','Results','Evidence',
             'Browse','BrowseOther','OptionsPanel','Kinds','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ReportPanel','Export','ExportFolder','BrowseExport',
-            'ApprovalHint','PreviewAction','PreviewTerminate','PrepareApproval')) {
+            'ApprovalHint','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) {
         $view[$name]=$window.FindName($name)
     }
     $dispatcher=@{Active=$null; Cache=[ordered]@{}; Closing=$false; Last=$null; Collection=$null;
-        Page=$null; Inputs=@{}; Options=@{}; Exporting=$false; ExportResult=$null}
+        Page=$null; Inputs=@{}; Options=@{}; Exporting=$false; ExportResult=$null; ConfirmationId=$null}
     $window.Tag=$dispatcher
     $view.Version.Text='Release candidate ' + $catalog.Version
     $timer=[Windows.Threading.DispatcherTimer]::new()
@@ -267,6 +268,7 @@ function New-WinCareWindow {
         $action=& $getAction $row
         $view.PreviewAction.Visibility=if ($action) {'Visible'} else {'Collapsed'}
         $view.PreviewTerminate.Visibility=if ($action -and $action.Id -eq 'WinCare.Process.Close') {'Visible'} else {'Collapsed'}
+        $view.PreviewPurge.Visibility=if ($row -and $row.Raw.PSObject.Properties['PurgeTarget'] -and $row.Raw.PurgeTarget) {'Visible'} else {'Collapsed'}
         $view.PrepareApproval.Visibility=if ($row -and $dispatcher.Page -eq 'action-preview' -and
             $row.Raw.PSObject.Properties['PlanId'] -and $row.Raw.PlanId) {'Visible'} else {'Collapsed'}
     }.GetNewClosure())
@@ -286,6 +288,7 @@ function New-WinCareWindow {
             $dispatcher.Inputs[$dispatcher.Page]=@{Input=$view.Input.Text;Other=$otherValue;Options=(&$readOptions)}
         }
         $dispatcher.Page=$item.Id
+        $dispatcher.ConfirmationId=$null
         $remembered=$dispatcher.Inputs[$item.Id]
         $view.Heading.Text=$item.Name
         $view.Description.Text=$item.Description
@@ -363,14 +366,23 @@ function New-WinCareWindow {
             if ($ExportResponse) {
                 $dispatcher.Active=& $start -Feature $dispatcher.Page -EngineRoot $EngineRoot -InputValue $view.ExportFolder.Text -ExportResponse $ExportResponse
             } else {
-                $dispatcher.Active=& $start -Feature $dispatcher.Page -EngineRoot $EngineRoot -InputValue $view.Input.Text -OtherInput $view.Other.Text -Options (&$readOptions)
+                $approval=$view.Other.Text
+                if ($dispatcher.Page -eq 'action-apply' -and $dispatcher.ConfirmationId -and $dispatcher.ConfirmationId -ceq $view.Input.Text) {
+                    $approval="CONFIRM $($dispatcher.ConfirmationId)"
+                }
+                $dispatcher.Active=& $start -Feature $dispatcher.Page -EngineRoot $EngineRoot -InputValue $view.Input.Text -OtherInput $approval -Options (&$readOptions)
             }
             $dispatcher.Exporting=$null -ne $ExportResponse
             $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$false
             $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$view.ReportPanel.IsEnabled=$false
-            foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PrepareApproval')) { $view[$key].IsEnabled=$false }
+            foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) { $view[$key].IsEnabled=$false }
             $view.Cancel.IsEnabled=$dispatcher.Page -ne 'action-apply'
-            if ($dispatcher.Page -eq 'action-apply') { $view.Other.Clear() }
+            if ($dispatcher.Page -eq 'action-apply') {
+                $dispatcher.ConfirmationId=$null
+                $view.Other.Clear()
+                $view.InputLabel.Visibility=$view.Input.Visibility=$view.OtherLabel.Visibility=$view.Other.Visibility='Visible'
+                $view.ApprovalHint.Visibility='Collapsed'
+            }
             $view.Busy.Visibility='Visible'
             $view.Status.Text=if ($ExportResponse) {'Exporting evidence...'} elseif ($dispatcher.Page -eq 'action-apply') {'Applying and verifying the reviewed action...'} else {'Collecting evidence...'}
             $timer.Start()
@@ -438,15 +450,35 @@ function New-WinCareWindow {
     }.GetNewClosure()
     $view.PreviewAction.Add_Click({ & $openPreview }.GetNewClosure())
     $view.PreviewTerminate.Add_Click({ & $openPreview -Terminate }.GetNewClosure())
+    $view.PreviewPurge.Add_Click({
+        $target=$view.Results.SelectedItem.Raw.PurgeTarget
+        & $navigate action-preview
+        $view.Input.Text='WinCare.Cache.Purge'
+        $view.Other.Text=$target
+        & $begin
+    }.GetNewClosure())
     $view.PrepareApproval.Add_Click({
         $plan=$view.Results.SelectedItem.Raw
         if (-not $plan.PlanId) { return }
         & $navigate action-apply
         $view.Input.Text=$plan.PlanId
         $view.Other.Clear()
-        $view.ApprovalHint.Text=$plan.Name + '. ' + $plan.Detail + ' Type ' + $plan.ApproveText
+        $effect=$plan.Name + '. ' + $plan.Detail
+        if ($plan.ConfirmWithButton) {
+            $dispatcher.ConfirmationId=$plan.PlanId
+            $view.InputLabel.Visibility=$view.Input.Visibility=$view.OtherLabel.Visibility=$view.Other.Visibility='Collapsed'
+            $view.Collect.Content='Confirm and _apply'
+            $view.ApprovalHint.Text="$effect Target: $($plan.Target.Path)"
+        } else {
+            $target=if ($plan.Target.PSObject.Properties['CustodyPath']) {
+                " Target: $($plan.Target.CustodyPath)"
+            } elseif ($plan.ActionId -eq 'WinCare.Process.Close') {
+                " Target: $($plan.Target.Name) (PID $($plan.Target.ProcessId))."
+            }
+            $view.ApprovalHint.Text="$effect$target Type $($plan.ApproveText)"
+            $null=$view.Other.Focus()
+        }
         $view.ApprovalHint.Visibility='Visible'
-        $null=$view.Other.Focus()
     }.GetNewClosure())
     $view.Cancel.Add_Click({
         if ($dispatcher.Active -and $dispatcher.Page -ne 'action-apply') {
@@ -462,7 +494,7 @@ function New-WinCareWindow {
         $dispatcher.Active=$null
         $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$true
         $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$true
-        foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PrepareApproval')) { $view[$key].IsEnabled=$true }
+        foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) { $view[$key].IsEnabled=$true }
         $view.Cancel.IsEnabled=$false
         $view.Busy.Visibility='Collapsed'
         if ($dispatcher.Exporting) {

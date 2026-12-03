@@ -173,7 +173,7 @@ try {
             dataQuality=if($status -eq 'Completed'){'Complete'}else{'Unavailable'};records=$data.Rows;coverage=@();privateEvidence=$data.Private}
     } elseif ($definition.Route -eq 'CleanupReview') {
         Import-Module (Join-Path $PSScriptRoot 'WorkspaceCleanup.psm1') -DisableNameChecking -ErrorAction Stop
-        $rows=@(Get-WinCarePytestCandidates -Root $arguments.Root)
+        $rows=@(Get-WinCareCleanupCandidates -Root $arguments.Root)
         $status=if(@($rows | Where-Object State -in @('Unavailable','Excluded')).Count){'Partial'}else{'Completed'}
         $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
             dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};records=$rows;coverage=@();privateEvidence=$true}

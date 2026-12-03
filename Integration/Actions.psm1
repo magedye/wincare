@@ -6,9 +6,10 @@ Import-Module (Join-Path $PSScriptRoot 'ManagementTargets.psm1') -DisableNameChe
 Import-Module (Join-Path $PSScriptRoot 'Providers.psm1') -DisableNameChecking
 
 $script:ActionDefinitions=@{
-    'WinCare.Cache.Quarantine'=@{Title='Quarantine pytest cache file';Risk='Low';Privilege='Current user';Ready=$true;Recovery='Restore the exact file while its original path is free.';Effect='Move one validated pytest cache file into same-folder custody. Disk space is not reclaimed.'}
-    'WinCare.Cache.Restore'=@{Title='Restore pytest cache file';Risk='Low';Privilege='Current user';Ready=$true;Recovery='Requires the original protected custody record and an empty destination.';Effect='Return the retained file to its original cache path.'}
-    'WinCare.Process.Close'=@{Title='Close application gracefully';Risk='Medium';Privilege='Current user';Ready=$false;Recovery='An application can be reopened. Unsaved state may be lost.';Effect='Request closure of the exact main window if available.'}
+    'WinCare.Cache.Quarantine'=@{Title='Quarantine generated cache file';Risk='Low';Privilege='Current user';Ready=$true;Recovery='Restore the exact file while its original path is free.';Effect='Move one validated cache file into same-folder custody. Disk space is not reclaimed.'}
+    'WinCare.Cache.Restore'=@{Title='Restore generated cache file';Risk='Low';Privilege='Current user';Ready=$true;Recovery='Requires the original protected custody record and an empty destination.';Effect='Return the retained file to its original cache path.'}
+    'WinCare.Cache.Purge'=@{Title='Permanently remove retained cache file';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='No recovery through WinCare after permanent removal.';Effect='Delete one verified generated cache file from WinCare custody. A regenerated original remains untouched.'}
+    'WinCare.Process.Close'=@{Title='Close application gracefully';Risk='Medium';Privilege='Current user';Ready=$true;Recovery='Reopen the application manually if needed. The application may ask to save work.';Effect='Send a close request to the exact application window.'}
     'WinCare.Process.Terminate'=@{Title='Terminate one process';Risk='Medium';Privilege='Current user';Ready=$false;Recovery='No recovery of in-memory state.';Effect='Terminate only the exact confirmed process instance.'}
     'WinCare.Startup.Remove'=@{Title='Remove one startup entry';Risk='Medium';Privilege='Current user';Ready=$false;Recovery='Requires a validated capture of the exact registry value and type.';Effect='Remove one current-user Run registration.'}
     'WinCare.Task.Toggle'=@{Title='Change scheduled task enablement';Risk='Medium';Privilege='Task access rights';Ready=$false;Recovery='Requires a validated capture of the previous enabled state.';Effect='Toggle the exact task enabled state.'}
@@ -63,8 +64,14 @@ function Get-WinCareActionFailure {
 }
 
 function Write-WinCareActionAudit {
-    param([string]$Store,[string]$Id,[string]$Reference,[string]$Status,[string]$Risk='Low',[string]$Approval='None')
-    $details=[pscustomobject]@{kind='WinCareAction';qualified=($Id -in @('WinCare.Cache.Quarantine','WinCare.Cache.Restore'))}
+    param([string]$Store,[string]$Id,[string]$Reference,[string]$Status,[string]$Risk='Low',[string]$Approval='None',[object]$Outcome)
+    $details=[pscustomobject]@{kind='WinCareAction';qualified=($script:ActionDefinitions.ContainsKey($Id) -and $script:ActionDefinitions[$Id].Ready)}
+    if ($Outcome -and $Outcome.PSObject.Properties['RemovedAllocationBytes']) {
+        $details | Add-Member -NotePropertyName RemovedAllocationBytes -NotePropertyValue $Outcome.RemovedAllocationBytes
+    }
+    if ($Outcome -and $Id -in @('WinCare.Cache.Restore','WinCare.Cache.Purge') -and $Outcome.RecoveryId) {
+        $details | Add-Member -NotePropertyName RecoveryId -NotePropertyValue $Outcome.RecoveryId
+    }
     $arguments=@{AuditPath=$Store;Action=$Id;Target=$Reference;Result=$Status;RiskLevel=$Risk;ApprovalState=$Approval;PreviewShown=($Status -ne 'Rejected');Details=$details}
     Write-LsdrAuditEntry @arguments | Out-Null
 }
@@ -108,13 +115,14 @@ function New-WinCareActionPreview {
     $id=[guid]::NewGuid().ToString('N')
     $snapshot=switch ($ActionId) {
         'WinCare.Cache.Quarantine' { Get-WinCareCacheTarget -Path $Target }
-        'WinCare.Cache.Restore' {
+        {$_ -in @('WinCare.Cache.Restore','WinCare.Cache.Purge')} {
+            $purge=$ActionId -ceq 'WinCare.Cache.Purge'
             $record=Read-WinCareProtectedAction -Store $Store -Id $Target -Kind recovery
-            $fresh=Get-WinCareCacheTarget -Path $record.Snapshot.Path -RecoveryId $Target
+            $fresh=Get-WinCareCacheTarget -Path $record.Snapshot.Path -RecoveryId $Target -InspectCustody:$purge
             if ($fresh.Hash -cne $record.Snapshot.Hash -or $fresh.Length -ne $record.Snapshot.Length) {
                 throw 'The preview is stale or the recovery file was changed.'
             }
-            $fresh
+            if ($purge) { Measure-WinCareCustodyRemoval -Snapshot $fresh } else { $fresh }
         }
         'WinCare.App.Remove' { Get-WinCareApplicationReview -Target $Target }
         default { Get-WinCareWindowsActionReview -Id $ActionId -Target $Target }
@@ -129,19 +137,25 @@ function New-WinCareActionPreview {
     [pscustomobject]@{Kind='Action preview';Name=$definition.Title;State=$state;Detail=$definition.Effect;Risk=$definition.Risk
         SupportedEnvironment='Windows 10 22H2 or Windows 11 with Windows PowerShell 5.1; per-target checks apply.'
         Privilege=$definition.Privilege;Recovery=$definition.Recovery;Target=$snapshot;ActionId=$ActionId
-        Verification=if($definition.Ready){'Check the source path, destination path, and exact SHA-256.'}else{'System-changing execution requires isolated qualification.'}
-        PlanId=if($definition.Ready){$id};ExpiresUtc=if($definition.Ready){$expires};ApproveText=if($definition.Ready){"APPROVE $id"}}
+        Verification=if($ActionId -ceq 'WinCare.Cache.Purge'){'Verify the exact custody file and its allocation before removal, then verify its absence.'}
+            elseif($ActionId -ceq 'WinCare.Process.Close'){'Verify the current-user application identity and observe whether the exact process exits.'}
+            elseif($definition.Ready){'Check the source path, destination path, and exact SHA-256.'}else{'System-changing execution requires isolated qualification.'}
+        PlanId=if($definition.Ready){$id};ExpiresUtc=if($definition.Ready){$expires};
+        ConfirmWithButton=($definition.Ready -and $definition.Risk -ceq 'Low');
+        ApproveText=if($definition.Ready){"APPROVE $id"}}
 }
 
 function Invoke-WinCareApprovedAction {
     param([string]$Store,[string]$Id,[string]$Approval)
     $plan=Read-WinCareProtectedAction -Store $Store -Id $Id -Kind plan
     $definition=$script:ActionDefinitions[$plan.ActionId]
-    if (-not $definition -or -not $definition.Ready -or $plan.ActionId -cnotin @('WinCare.Cache.Quarantine','WinCare.Cache.Restore')) {
+    if (-not $definition -or -not $definition.Ready -or
+        $plan.ActionId -cnotin @('WinCare.Cache.Quarantine','WinCare.Cache.Restore','WinCare.Cache.Purge','WinCare.Process.Close')) {
         throw 'Select a qualified action. This operation is preview only.'
     }
-    if ($Approval -cne "APPROVE $Id") {
-        Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status Rejected -Approval Invalid
+    $approvalKind=if($Approval -ceq "APPROVE $Id"){'ExactPhrase'}elseif($definition.Risk -ceq 'Low' -and $Approval -ceq "CONFIRM $Id"){'Confirmed'}
+    if (-not $approvalKind) {
+        Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status Rejected -Approval Invalid -Risk $definition.Risk
         throw 'Type the exact approval phrase shown in the preview.'
     }
     if ([datetimeoffset]::Parse($plan.ExpiresUtc).UtcDateTime -le [datetime]::UtcNow) {
@@ -149,39 +163,62 @@ function Invoke-WinCareApprovedAction {
     }
     $claim=Join-Path $Store "$Id.used"
     [IO.File]::Move((Resolve-WinCareLocalPath -Path (Join-Path $Store "$Id.plan")),$claim)
-    Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status Started -Approval ExactPhrase
+    Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status Started -Approval $approvalKind -Risk $definition.Risk
     $restore=$plan.ActionId -ceq 'WinCare.Cache.Restore'
+    $quarantine=$plan.ActionId -ceq 'WinCare.Cache.Quarantine'
+    $purge=$plan.ActionId -ceq 'WinCare.Cache.Purge'
+    $close=$plan.ActionId -ceq 'WinCare.Process.Close'
     try {
-        if (-not $restore) {
+        if ($quarantine) {
             Write-WinCareProtectedAction -Store $Store -Kind recovery -Record ([pscustomobject]@{Version='1.0';Id=$Id;Snapshot=$plan.Snapshot})
         }
-        $result=Move-WinCareCacheArtifact -Snapshot $plan.Snapshot -OperationId $Id -Restore:$restore
+        $result=if ($close) {
+            Close-WinCareApplication -Snapshot $plan.Snapshot
+        } elseif ($purge) {
+            $null=Get-WinCareCacheTarget -Path $plan.Snapshot.Path -RecoveryId $plan.Snapshot.RecoveryId -InspectCustody
+            Measure-WinCareCustodyRemoval -Snapshot $plan.Snapshot -Apply
+        } else {
+            Move-WinCareCacheArtifact -Snapshot $plan.Snapshot -OperationId $Id -Restore:$restore
+        }
         $status=if($result.Verified){'Verified'}else{'Verification failed'}
-        $message=if($result.Verified){'The destination hash and source absence were verified.'}else{'Review the custody record. The final file state could not be verified.'}
+        $message=if($close){$result.Detail}
+            elseif(-not $result.Verified){'Review the custody record. The final file state could not be verified.'}
+            elseif($purge){"Removal verified. The file used $($result.RemovedAllocationBytes) bytes of NTFS allocation before removal. Volume-wide free space is not measured."}
+            else{'The destination hash and source absence were verified.'}
     } catch {
         $status='Failed'
         $message=Get-WinCareActionFailure $_
         $result=[pscustomobject]@{Verified=$false;Bytes=0;ReclaimedBytes=0;RecoveryId=if($restore){$plan.Snapshot.RecoveryId}else{$Id}}
     }
-    try { Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status $status -Approval ExactPhrase }
+    try { Write-WinCareActionAudit -Store $Store -Id $plan.ActionId -Reference $Id -Status $status -Approval $approvalKind -Risk $definition.Risk -Outcome $result }
     catch {
         $status='Audit incomplete'
         $message='The final audit entry could not be recorded. Inspect the protected custody record and the filesystem state before continuing.'
     }
     return [pscustomobject]@{Kind='Action result';Name=$definition.Title;State=$status;Detail=$message;
         OperationId=$Id;Verified=($result.Verified -and $status -eq 'Verified');Bytes=$result.Bytes;ReclaimedBytes=$result.ReclaimedBytes;RecoveryId=$result.RecoveryId;
-        ActionId=if(-not $restore){'WinCare.Cache.Restore'};ActionTarget=$result.RecoveryId}
+        RemovedAllocationBytes=if($result.PSObject.Properties['RemovedAllocationBytes']){$result.RemovedAllocationBytes};
+        CloseRequested=if($result.PSObject.Properties['CloseRequested']){$result.CloseRequested};
+        ActionId=if($quarantine -and $status -eq 'Verified'){'WinCare.Cache.Restore'};ActionTarget=$result.RecoveryId;
+        PurgeTarget=if($quarantine -and $status -eq 'Verified'){$result.RecoveryId}}
 }
 
 function Get-WinCareActionHistory {
     param([string]$AuditFile)
     if (-not (Test-Path -LiteralPath $AuditFile -PathType Leaf)) { return }
     $entries=@(Get-Content -LiteralPath $AuditFile -Tail 200 -Encoding UTF8 | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json})
+    $closed=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach($entry in @($entries | Sort-Object sequence -Descending)) {
-        $hasRecovery=$entry.action -ceq 'WinCare.Cache.Quarantine' -and $entry.result -in @('Verified','Verification failed')
+        $details=$entry.details
+        if ($entry.result -eq 'Verified' -and $details -and $details.PSObject.Properties['RecoveryId']) {
+            $null=$closed.Add($details.RecoveryId)
+        }
+        $hasRecovery=$entry.action -ceq 'WinCare.Cache.Quarantine' -and $entry.result -in @('Verified','Verification failed') -and -not $closed.Contains($entry.target)
         [pscustomobject]@{Kind='Audited action';Name=$entry.action;State=$entry.result;Detail=$entry.timestampUtc;Sequence=$entry.sequence;
             Risk=$entry.riskLevel;Approval=$entry.approvalState;Reference=if($entry.target -cmatch '^[a-f0-9]{32}$'){$entry.target};
-            ActionId=if($hasRecovery){'WinCare.Cache.Restore'};ActionTarget=if($hasRecovery){$entry.target}}
+            RemovedAllocationBytes=if($details -and $details.PSObject.Properties['RemovedAllocationBytes']){$details.RemovedAllocationBytes};
+            ActionId=if($hasRecovery){'WinCare.Cache.Restore'};ActionTarget=if($hasRecovery){$entry.target};
+            PurgeTarget=if($hasRecovery -and $entry.result -eq 'Verified'){$entry.target}}
     }
 }
 
