@@ -1,6 +1,6 @@
 # WinCare v2 Changelog
 
-## [2.0.0-rc.1] — Unification Release Candidate
+## [2.0.0-rc.2] — Unification Release Candidate
 
 Consolidates WinCare 4.x and LSDR 0.x into a single authoritative repository (WinCare v2).
 

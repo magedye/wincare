@@ -8,7 +8,7 @@ $ProgressPreference='SilentlyContinue'
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'An explicitly elevated session is required.' }
 if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
-Import-Module (Join-Path $AppRoot 'Integration/Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
 $root=Resolve-WinCareLocalPath -Path $FixtureRoot -Directory
 if (@(Get-ChildItem -LiteralPath $root -Force).Count) { throw 'Select an empty fixture folder for the elevated service test.' }
 if ($root -match '\s') { throw 'Use a fixture path without spaces for the temporary service registration.' }

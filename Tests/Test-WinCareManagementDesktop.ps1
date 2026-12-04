@@ -12,7 +12,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThrea
     throw 'Use Windows PowerShell 5.1 in STA.'
 }
 if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
-Import-Module (Join-Path $AppRoot 'Integration/Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
 $fixture=Resolve-WinCareLocalPath -Path $FixtureRoot -Directory
 if (@(Get-ChildItem -LiteralPath $fixture -Force).Count) { throw 'Use an empty directory dedicated to this test.' }
 $project=Join-Path $fixture 'pytest-project'
@@ -41,7 +41,7 @@ if ($BytecodeFixture) {
     $bytecodeHash=(Get-FileHash -LiteralPath $bytecode).Hash
 }
 
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $nav=$window.FindName('Navigation')
 $viewResults=$window.FindName('Results')

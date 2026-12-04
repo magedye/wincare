@@ -124,7 +124,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg'
-          $manifestPath = Join-Path $out 'WinCare-2.0.0-rc.1-Standard.manifest.json'
+          $manifestPath = Join-Path $out 'WinCare-2.0.0-rc.2-Standard.manifest.json'
           if (-not (Test-Path -LiteralPath $manifestPath)) {
             throw "Package manifest not found: $manifestPath"
           }
@@ -160,21 +160,23 @@ jobs:
           }
 
       - name: Verify no PS7-only syntax in product code
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $ps7Patterns = @('=>', 'foreach-object {', '?{', '####')
+          # Use the native PowerShell parser under Windows PowerShell 5.1 to detect
+          # PS7-only syntax that would fail to parse on the mandatory runtime.
           $files = Get-ChildItem -Path './Desktop', './Engine/LSDR/Core', './Engine/LSDR/Modules' -Recurse -Include '*.ps1','*.psm1' -ErrorAction SilentlyContinue
           $violations = @()
           foreach ($f in $files) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
-            foreach ($pattern in $ps7Patterns) {
-              if ($content -match $pattern) {
-                $violations += "$($f.Name): $pattern"
-              }
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$tokens, [ref]$errors)
+            foreach ($err in $errors) {
+              $violations += "$($f.Name): line $($err.StartLineNumber) - $($err.Message)"
             }
           }
           if ($violations.Count -gt 0) {
             $violations | Format-Table -AutoSize
-            throw "Potential PS7-only syntax found in $($violations.Count) location(s)."
+            throw "PowerShell parser errors found in $($violations.Count) location(s)."
           }

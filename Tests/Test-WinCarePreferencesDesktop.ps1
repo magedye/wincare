@@ -11,8 +11,8 @@ $null=New-Item -ItemType Directory -Path (Join-Path $sandbox 'LSDR/History'),(Jo
 $env:LOCALAPPDATA=$sandbox
 $prefsPath=Join-Path $sandbox 'WinCare/preferences.json'
 
-Import-Module (Join-Path $AppRoot 'Integration/DesktopLogic.psm1') -DisableNameChecking
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/DesktopLogic.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $state=@{Stage='Opening';Error=$null;Saved=$null;Reloaded=$null;Rows=0;Grouped=$false;UnGrouped=$false;OpenedMs=0}
 
 $window=New-WinCareWindow -EngineRoot $EngineRoot

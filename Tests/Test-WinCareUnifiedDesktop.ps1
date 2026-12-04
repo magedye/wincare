@@ -26,7 +26,7 @@ $null=New-Item -ItemType Directory -Path $project,$exports,(Join-Path $project '
 @('Timestamp,App,BytesSent,BytesReceived','2026-01-01T01:00:00Z,UnifiedUiFixture,123,456') | Set-Content -LiteralPath $csv -Encoding UTF8
 [IO.File]::WriteAllText($script,"Set-Content -LiteralPath '$sentinel' -Value ran")
 
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $nav=$window.FindName('Navigation')
 $inputBox=$window.FindName('Input')

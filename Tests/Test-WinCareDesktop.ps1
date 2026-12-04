@@ -9,7 +9,7 @@ $env:LOCALAPPDATA=$sandbox
 if ($Profile -eq 'Signed' -and (Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'STA is required.' }
 $watch=[Diagnostics.Stopwatch]::StartNew()
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $state=@{OpenedMs=0; NavigationMs=0; ClickMs=0; ReadyMs=0; Stage='Opening'; Error=$null; Rows=0; Coverage=0; Status=$null; RunId=$null; Cancel=$null; Timeout=$null; Quality=$null}
 $nav=$window.FindName('Navigation')

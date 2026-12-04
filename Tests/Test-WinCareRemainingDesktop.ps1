@@ -10,8 +10,8 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThrea
     throw 'Use Windows PowerShell 5.1 in STA.'
 }
 if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
-Import-Module (Join-Path $AppRoot 'Integration/Engine.psm1') -DisableNameChecking
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $fixture=Resolve-WinCareLocalPath -Path $FixtureRoot -Directory
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $view=@{}

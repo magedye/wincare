@@ -17,7 +17,7 @@ $auditHash=(Get-FileHash -LiteralPath $auditSentinel -Algorithm SHA256).Hash
 $actionHash=(Get-FileHash -LiteralPath $actionSentinel -Algorithm SHA256).Hash
 $backupPath=Join-Path $sandbox 'WinCare/Backups/gui-history-backup.db'
 
-Import-Module (Join-Path $AppRoot 'Integration/Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Desktop.psm1') -DisableNameChecking
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $nav=$window.FindName('Navigation')
 $grid=$window.FindName('Results')

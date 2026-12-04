@@ -12,7 +12,7 @@ $dataRoot=Join-Path $sandbox 'LSDR'
 $null=New-Item -ItemType Directory -Path (Join-Path $dataRoot 'History'),(Join-Path $sandbox 'WinCare') -Force
 $env:LOCALAPPDATA=$sandbox
 
-$requestScript=Join-Path $AppRoot 'Integration/Invoke-WinCareRequest.ps1'
+$requestScript=Join-Path $AppRoot 'Desktop/Invoke-WinCareRequest.ps1'
 $lsdrScript=Join-Path $LsdrRoot 'lsdr.ps1'
 if (-not (Test-Path -LiteralPath $lsdrScript -PathType Leaf)) { throw 'LSDR entry point is missing.' }
 
@@ -27,8 +27,8 @@ function Invoke-LsdrCli {
 $winResponse=& $requestScript -Feature 'system' -EngineRoot $EngineRoot
 if ($winResponse.status -notin @('Completed','Partial')) { throw ('WinCare system observation failed: '+$winResponse.status+' '+$winResponse.message) }
 
-Import-Module (Join-Path $AppRoot 'Integration/Engine.psm1') -DisableNameChecking
-Import-Module (Join-Path $AppRoot 'Integration/History.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $AppRoot 'Desktop/History.psm1') -DisableNameChecking
 $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
 $list=Invoke-WinCareHistoryOperation -Proof $proof -Operation 'List' -Options @{ Limit = 50 }
 $winRow=@($list.records | Where-Object { $_.PSObject.Properties['IsHistorical'] -and $_.IsHistorical -and $_.PSObject.Properties['RecordKind'] -and $_.RecordKind -eq 'WinCare.system' }) | Select-Object -First 1

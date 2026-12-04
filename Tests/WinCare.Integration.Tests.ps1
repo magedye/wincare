@@ -6,7 +6,7 @@
 #>
 BeforeAll {
     $wcRoot = Split-Path $PSScriptRoot -Parent
-    $intDir = Join-Path $wcRoot 'Integration'
+    $intDir = Join-Path $wcRoot 'Desktop'
     foreach ($m in @('Engine', 'Requests', 'Settings', 'Theme', 'DesktopLogic', 'History', 'CustodyFile')) {
         Import-Module (Join-Path $intDir "$m.psm1") -Force -DisableNameChecking
     }
@@ -30,7 +30,7 @@ Describe 'WinCare Versioning & Feature Catalog (Requests.psm1)' {
 }
 
 Describe 'WinCare Engine Pinning & Safe Local Path Validation (Engine.psm1)' {
-    It 'Exposes pinned Standard and Signed hashes for LSDR 0.3.0-rc.1' {
+    It 'Exposes pinned Standard and Signed hashes for LSDR 0.3.0-rc.2' {
         $std = Get-WinCareEnginePin -DistributionProfile Standard
         $sgn = Get-WinCareEnginePin -DistributionProfile Signed
         $std.Manifest | Should -Be 'PACKAGE-MANIFEST.json'
@@ -52,8 +52,7 @@ Describe 'WinCare Engine Pinning & Safe Local Path Validation (Engine.psm1)' {
             if (Test-Path -LiteralPath (Join-Path $packagedEngine 'PACKAGE-MANIFEST.json')) {
                 Copy-Item -LiteralPath "$packagedEngine\*" -Destination $tmp -Recurse -Force
             } else {
-                Add-Type -AssemblyName System.IO.Compression.FileSystem
-                [IO.Compression.ZipFile]::ExtractToDirectory('D:\APP\LSDR\release-0.3.0-rc.1-final\packages\LSDR-0.3.0-rc.1-Standard.zip', $tmp)
+                throw 'Packaged LSDR engine not found under Engine\LSDR\. Cannot proceed without internal engine source.'
             }
             $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile Standard -AllowSessionReuse
             $cfgFile = Join-Path $tmp 'Modules\Remediations\ClearWindowsUpdateDownloadCache\module.json'
