@@ -13,12 +13,19 @@ $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'Requests.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'Settings.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'History.psm1') -DisableNameChecking
+
 $timer=[Diagnostics.Stopwatch]::StartNew()
 $catalog=Get-WinCareCatalog
+$prefs=Get-WinCarePreferences
+$reuseProof=[bool]$prefs.performance.reuseSessionEngineProof
+
 try {
-    $matches=@($catalog.Items | Where-Object Id -CEQ $Feature)
-    if ($matches.Count -ne 1) { throw 'Unknown feature.' }
-    $definition=$matches[0]
+    $matchedItems=@($catalog.Items | Where-Object Id -CEQ $Feature)
+    if ($matchedItems.Count -ne 1) { throw 'Unknown feature.' }
+    $definition=$matchedItems[0]
+
     if ($null -ne $ExportResponse) {
         if ($definition.Route -in @('ActionPreview','ActionApply','CleanupReview','TemporaryFiles') -or
             ($ExportResponse.result.PSObject.Properties['privateEvidence'] -and $ExportResponse.result.privateEvidence)) {
@@ -29,7 +36,7 @@ try {
         }
         $destination=Resolve-WinCareLocalPath -Path $InputValue -Directory
         $packet=$ExportResponse.result
-        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
+        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
         if ($packet.PSObject.Properties['extensions']) {
             Import-Module (Join-Path $proof.Root 'Core/InspectorReporting.psm1') -DisableNameChecking
             $files=Export-WIResult -Result $packet -OutputDirectory $destination
@@ -51,14 +58,16 @@ try {
                 $files=[pscustomobject]@{Json=$path}
             }
         }
-        return [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Completed';elapsedMs=$timer.ElapsedMilliseconds;result=[pscustomobject]$files;message='Displayed evidence exported.'}
+        return [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Completed';elapsedMs=$timer.ElapsedMilliseconds;result=[pscustomobject]$files;message='Displayed evidence exported.';errorCode=$null}
     }
-    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -notin @('Pair','Baseline','RunPair','ActionPair') -and $OtherInput)) {
+
+    if (($definition.Input -eq 'None' -and $InputValue) -or ($definition.Input -notin @('Pair','Baseline','RunPair','ActionPair','HistoryQuery','SettingsAction') -and $OtherInput)) {
         throw 'This feature does not accept the supplied input.'
     }
-    if ($definition.Input -notin @('None','OptionalRoot','OptionalModules') -and [string]::IsNullOrWhiteSpace($InputValue)) {
+    if ($definition.Input -notin @('None','OptionalRoot','OptionalModules','HistoryQuery','SettingsAction') -and [string]::IsNullOrWhiteSpace($InputValue)) {
         throw 'Provide the required input before collecting.'
     }
+
     $arguments=@{Mode=$definition.Route}
     $settings=@()
     if ($catalog.Settings.ContainsKey($definition.Route)) { $settings=$catalog.Settings[$definition.Route] }
@@ -82,13 +91,15 @@ try {
                 throw 'Select UTC timestamps such as 2026-01-31T08:30Z.'
             }
             $arguments[$setting.Key]=$utc.UtcDateTime
-        } else {
+        } elseif ($setting.ContainsKey('Minimum')) {
             if (-not $value -and $setting.Default -eq '') { continue }
             $number=0
             if (-not [int]::TryParse($value,[ref]$number) -or $number -lt $setting.Minimum -or $number -gt $setting.Maximum) {
                 throw ('Select '+$setting.Label+' from '+$setting.Minimum+' to '+$setting.Maximum+'.')
             }
             $arguments[$setting.Key]=$number
+        } else {
+            if ($value) { $arguments[$setting.Key]=$value }
         }
     }
     if ($arguments.ContainsKey('StartUtc') -and $arguments.ContainsKey('EndUtc') -and $arguments.StartUtc -ge $arguments.EndUtc) {
@@ -100,6 +111,7 @@ try {
     if ($definition.Route -eq 'History' -and $arguments.Window -ne 'Custom' -and ($arguments.ContainsKey('StartUtc') -or $arguments.ContainsKey('EndUtc'))) {
         throw 'Select Custom to specify UTC timestamps.'
     }
+
     switch ($definition.Input) {
         'Root' { $arguments.Root=Resolve-WinCareLocalPath -Path $InputValue -Directory }
         'OptionalRoot' { if ($InputValue) { $arguments.ProjectRoots=@(Resolve-WinCareLocalPath -Path $InputValue -Directory) } }
@@ -146,17 +158,60 @@ try {
         }
     }
 
+    $engineProof = $null
     if ($definition.Route -eq 'Package') {
+        # Always perform full verification on explicit Package check.
         $result=Confirm-WinCareEngine -EngineRoot $EngineRoot
         $status='Completed'
+    } elseif ($definition.Route -eq 'Dashboard') {
+        $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
+        $hist=Invoke-WinCareHistoryOperation -Proof $engineProof -Operation 'List' -Options @{ Limit = 15 }
+        $rows=@(
+            [pscustomobject]@{Kind='Engine';Name="LSDR $($engineProof.Release) ($($engineProof.Profile))";Source='WinCare';State=$engineProof.HashStatus;Detail="Verified commit $($engineProof.SourceCommit.Substring(0,8)) | AllSignedReady=$($engineProof.AllSignedReady)";Evidence=$engineProof}
+            [pscustomobject]@{Kind='Preferences';Name="Theme: $($prefs.appearance.theme) | Density: $($prefs.appearance.density)";Source='Settings';State='Active';Detail="Auto-save history: $($prefs.dataStorage.autoSaveHistory) | Pinned favorites: $(@($prefs.favorites.pinnedFeatures).Count)";Evidence=$prefs}
+        ) + @($hist.records)
+        $status='Completed'
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';dataQuality='Complete';completedAtUtc=[datetime]::UtcNow.ToString('o');records=$rows;coverage=@()}
+    } elseif ($definition.Route -eq 'Favorites') {
+        $favRows=@(
+            foreach ($fid in @($prefs.favorites.pinnedFeatures)) {
+                $item=@($catalog.Items | Where-Object Id -CEQ $fid | Select-Object -First 1)
+                if ($item) {
+                    [pscustomobject]@{Kind='Favorite feature';Name=$item.Name;Id=$item.Id;Source='Favorites';State='Available';Detail=$item.Description;Evidence=$item}
+                } else {
+                    [pscustomobject]@{Kind='Favorite feature';Name=$fid;Id=$fid;Source='Favorites';State='Unavailable';Detail='This previously pinned feature is no longer registered.';Evidence=$null}
+                }
+            }
+            foreach ($preset in @($prefs.favorites.presets)) {
+                [pscustomobject]@{Kind='Saved preset';Name=$preset.name;Id=$preset.featureId;Source='Presets';State='Ready';Detail="Feature: $($preset.featureId) | Filter: $($preset.filterText) | Kind: $($preset.kindFilter)";Evidence=$preset}
+            }
+        )
+        $status='Completed'
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';dataQuality='Complete';completedAtUtc=[datetime]::UtcNow.ToString('o');records=$favRows;coverage=@()}
+    } elseif ($definition.Route -eq 'Settings') {
+        $rows=@(
+            foreach ($sec in @('general','appearance','navigation','output','diagnostics','reports','performance','favorites','dataStorage','securityReadiness','advanced')) {
+                $val=$prefs.$sec
+                $summary=(@($val.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' | ')
+                [pscustomobject]@{Kind='Settings category';Name=$sec;Source='Preferences';State='Configured';Detail=$summary;Evidence=$val}
+            }
+        )
+        $status='Completed'
+        $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';dataQuality='Complete';completedAtUtc=[datetime]::UtcNow.ToString('o');records=$rows;coverage=@()}
+    } elseif ($definition.Route -eq 'HistoryData') {
+        $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
+        $op=if ($arguments.ContainsKey('Operation')) { [string]$arguments.Operation } else { 'List' }
+        $data=Invoke-WinCareHistoryOperation -Proof $engineProof -Operation $op -InputValue $InputValue -OtherInput $OtherInput -Options $arguments
+        $status=$data.status
+        $result=[pscustomobject]@{contractVersion='1.0';provider='HistoryStore';dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};completedAtUtc=[datetime]::UtcNow.ToString('o');records=$data.records;coverage=@()}
     } elseif ($definition.Route -eq 'OpenSnapshot') {
-        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
-        $result=Read-WinCareInspectorReport -Proof $proof -Path $arguments.Path
+        $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
+        $result=Read-WinCareInspectorReport -Proof $engineProof -Path $arguments.Path
         $status=[string]$result.executionStatus
     } elseif ($definition.Route -in @('DiagnosticCatalog','Diagnostics','Scenario','Connections','Runs','Run','Baseline','CompareRuns')) {
         Import-Module (Join-Path $PSScriptRoot 'Diagnostics.psm1') -DisableNameChecking
-        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
-        $data=Invoke-WinCareDiagnostics -Proof $proof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput -Options $arguments
+        $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
+        $data=Invoke-WinCareDiagnostics -Proof $engineProof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput -Options $arguments
         $status=$data.status
         $quality=switch ($status) {'Completed' {'Complete'} 'Failed' {'Unavailable'} default {$status}}
         $result=[pscustomobject]@{contractVersion='1.0';provider='LSDR';dataQuality=$quality;completedAtUtc=[datetime]::UtcNow.ToString('o');records=$data.records;coverage=@()}
@@ -166,8 +221,10 @@ try {
         }
     } elseif ($definition.Route -in @('ActionPreview','ActionApply','ActionHistory','Maintenance')) {
         Import-Module (Join-Path $PSScriptRoot 'Actions.psm1') -DisableNameChecking -ErrorAction Stop
-        $proof=Confirm-WinCareEngine -EngineRoot $EngineRoot
-        $data=Invoke-WinCareActionRequest -Proof $proof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput
+        # ActionApply ALWAYS forces full un-cached engine verification.
+        $allowReuseForAction = ($definition.Route -ne 'ActionApply') -and $reuseProof
+        $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$allowReuseForAction
+        $data=Invoke-WinCareActionRequest -Proof $engineProof -Route $definition.Route -InputValue $InputValue -OtherInput $OtherInput
         $status=$data.Status
         $result=[pscustomobject]@{contractVersion='1.0';actionContractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
             dataQuality=if($status -eq 'Completed'){'Complete'}else{'Unavailable'};records=$data.Rows;coverage=@();privateEvidence=$data.Private}
@@ -183,9 +240,10 @@ try {
         $status=if(@($rows | Where-Object State -in @('Unavailable','Excluded')).Count){'Partial'}else{'Completed'}
         $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');
             dataQuality=if($status -eq 'Completed'){'Complete'}else{'Partial'};records=$rows;coverage=@();privateEvidence=$true}
-    } elseif ($definition.Route -in @('Startup','Tasks','Services','Settings')) {
+    } elseif ($definition.Route -in @('Startup','Tasks','Services','SettingsWin')) {
         Import-Module (Join-Path $PSScriptRoot 'ManagementTargets.psm1') -DisableNameChecking -ErrorAction Stop
-        $data=Get-WinCareManagementInventory -Scope $definition.Route
+        $scopeName = if ($definition.Route -eq 'SettingsWin') { 'Settings' } else { $definition.Route }
+        $data=Get-WinCareManagementInventory -Scope $scopeName
         $quality=$data.coverage[0].Status
         $status=if($quality -eq 'Complete'){'Completed'}else{'Partial'}
         $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');dataQuality=$quality;records=$data.records;coverage=$data.coverage}
@@ -203,12 +261,32 @@ try {
         $status=switch ($quality) {'Complete' {'Completed'} default {$quality}}
         $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';completedAtUtc=[datetime]::UtcNow.ToString('o');dataQuality=$quality;records=$data.records;coverage=$data.coverage}
     } else {
-        $result=Invoke-WinCareInspector -EngineRoot $EngineRoot -Arguments $arguments
+        $result=Invoke-WinCareInspector -EngineRoot $EngineRoot -Arguments $arguments -AllowSessionReuse:$reuseProof
         $status=[string]$result.executionStatus
     }
-    [pscustomobject]@{version=$catalog.Version;feature=$Feature;status=$status;elapsedMs=$timer.ElapsedMilliseconds;result=$result;message=$null}
+
+    $responseObj = [pscustomobject]@{version=$catalog.Version;feature=$Feature;status=$status;elapsedMs=$timer.ElapsedMilliseconds;result=$result;message=$null;errorCode=$null}
+
+    # Auto-persist eligible read-only observations into shared SQLite history store.
+    if ($prefs.dataStorage.autoSaveHistory -and $status -in @('Completed','Partial') -and
+        $definition.Route -notin @('Package','Dashboard','Favorites','Settings','History','ActionPreview','ActionApply','ActionHistory','Maintenance','DiagnosticCatalog','Management','Runs','Run','Baseline','CompareRuns','TemporaryFiles','CleanupReview')) {
+        try {
+            if ($null -eq $engineProof) { $engineProof = Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof }
+            Save-WinCareObservationToHistory -Proof $engineProof -FeatureId $Feature -Response $responseObj | Out-Null
+        } catch { $null = $_ }
+    }
+
+    $responseObj
 } catch {
-    $detail=if ($_.Exception.Message -match '^Pinned LSDR|^LSDR package|^Unexpected LSDR|^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private') { $_.Exception.Message }
-    else { 'The request could not be completed. Check the selected input and engine installation.' }
-    [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Unavailable';elapsedMs=$timer.ElapsedMilliseconds;result=$null;message=$detail}
+    $rawMsg = [string]$_.Exception.Message
+    $errCode = 'WinCareRequestError'
+    if ($rawMsg -match '^Pinned LSDR|^LSDR package') { $errCode = 'EngineVerificationError' }
+    elseif ($rawMsg -match '^Unexpected LSDR') { $errCode = 'EngineContractError' }
+    elseif ($rawMsg -match '^Another WinCare action') { $errCode = 'ActionLockContention' }
+    elseif ($rawMsg -match '^Incompatible historical') { $errCode = 'IncompatibleComparison' }
+    elseif ($rawMsg -match '^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private|^An absolute local path|^Reparse points') { $errCode = 'ValidationError' }
+
+    $detail=if ($rawMsg -match '^Pinned LSDR|^LSDR package|^Unexpected LSDR|^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private|^Another WinCare action|^Incompatible historical|^An absolute local path|^Reparse points') { $rawMsg }
+    else { "The request could not be completed ($errCode). Check the selected input and engine installation." }
+    [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Unavailable';elapsedMs=$timer.ElapsedMilliseconds;result=$null;message=$detail;errorCode=$errCode}
 }

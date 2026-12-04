@@ -1,6 +1,10 @@
 ﻿@{
-    Version = '4.2.0-rc.4'
+    Version = '4.3.0-rc.1'
     Items = @(
+        @{ Id='dashboard'; Name='Dashboard'; Route='Dashboard'; Input='None'; Seconds=30; Description='Overview of stored health diagnostics, recent historical runs, engine status, and quick navigation.' }
+        @{ Id='favorites'; Name='Favorites'; Route='Favorites'; Input='None'; Seconds=20; Description='Quick access to pinned WinCare features and saved view presets without automatically collecting data.' }
+        @{ Id='history-data'; Name='History & data'; Route='HistoryData'; Input='HistoryQuery'; Seconds=45; Description='Browse, search, compare, tag, pin, archive, import, back up, restore, and maintain shared SQLite history.' }
+        @{ Id='settings'; Name='Settings'; Route='Settings'; Input='SettingsAction'; Seconds=20; Description='Configure WinCare appearance, navigation, display, diagnostics, reports, performance, favorites, storage, and security.' }
         @{ Id='readiness'; Name='Readiness'; Route='Readiness'; Input='None'; Seconds=45; Description='Check permissions and evidence sources.' }
         @{ Id='system'; Name='System health'; Route='System'; Input='None'; Seconds=20; Description='Review Windows uptime, available physical memory and local disk capacity.' }
         @{ Id='diagnostics'; Name='Health diagnostics'; Route='Diagnostics'; Input='OptionalModules'; Seconds=900; Description='Run a Windows health profile. For Custom, select modules in Diagnostic catalog or enter their IDs.' }
@@ -35,13 +39,23 @@
         @{ Id='windows-services'; Name='Windows services'; Route='Services'; Input='None'; Seconds=35; Description='Review startup mode and running state. Eligible standalone services can be changed from an explicitly elevated session.' }
         @{ Id='cleanup-review'; Name='Cleanup review'; Route='CleanupReview'; Input='Root'; Seconds=30; Description='Find generated pytest, Python bytecode and TypeScript caches. Review exact files for quarantine, recovery or permanent removal.' }
         @{ Id='temporary-files'; Name='Temporary files'; Route='TemporaryFiles'; Input='None'; Seconds=30; Description='Review individual .tmp files in the local user Temp folder after 48 hours. Permanent cleanup uses the verified LSDR engine.' }
-        @{ Id='windows-settings'; Name='Windows customization'; Route='Settings'; Input='None'; Seconds=20; Description='Review and change file extension visibility, hidden file visibility and taskbar alignment.' }
+        @{ Id='windows-settings'; Name='Windows customization'; Route='SettingsWin'; Input='None'; Seconds=20; Description='Review and change file extension visibility, hidden file visibility and taskbar alignment.' }
         @{ Id='maintenance'; Name='Maintenance and repair'; Route='Maintenance'; Input='None'; Seconds=40; Description='Review available LSDR remediation previews, permissions and recovery limitations.' }
         @{ Id='action-preview'; Name='Action preview'; Route='ActionPreview'; Input='ActionPair'; Seconds=45; Description='Review an exact target and the expected outcome. Only qualified actions can advance to approval.' }
         @{ Id='action-apply'; Name='Apply a reviewed action'; Route='ActionApply'; Input='ActionPair'; Seconds=60; Description='Confirm the reviewed action or enter its exact approval phrase when requested. A review can be used once within five minutes.' }
-        @{ Id='action-history'; Name='Action history and recovery'; Route='ActionHistory'; Input='None'; Seconds=40; Description='Review the current audit chain, verified results and recovery records.' }
+        @{ Id='action-history'; Name='Action history and recovery'; Route='ActionHistory'; Input='None'; Seconds=40; Description='Review the cross-month audit chain, verified results and active recovery records.' }
     )
     Settings = @{
+        HistoryData = @(
+            @{Key='Operation';Label='Action';Default='List';Choices=@('List','Open','Compare','Pin','Unpin','Archive','Unarchive','Annotate','Baseline','Delete','Integrity','Backup','Restore','ImportLegacy','Retention')},
+            @{Key='RecordKind';Label='Kind';Default='All';Choices=@('All','DiagnosticScan','Inspector.Scan','Inspector.Network','Inspector.Projects','Inspector.History','Inspector.Resources','SrumImport','WinCare.system','WinCare.applications','WinCare.workspace')},
+            @{Key='PinnedOnly';Label='Pinned only';Default='No';Choices=@('No','Yes')},
+            @{Key='IncludeArchived';Label='Show archived';Default='No';Choices=@('No','Yes')},
+            @{Key='Query';Label='Search history';Default=''},
+            @{Key='DisplayName';Label='Display name';Default=''},
+            @{Key='Notes';Label='Notes';Default=''},
+            @{Key='Tags';Label='Tags (comma)';Default=''}
+        )
         Diagnostics = @(@{Key='Profile';Label='Health profile';Default='Quick';Choices=@('Quick','Standard','Full','Custom')})
         Scan = @(@{Key='Profile';Label='Discovery profile';Default='Quick';Choices=@('Quick','Standard','Full')},
             @{Key='Source';Label='Discovery source';Default='All sources';Choices=@('All sources','Processes','Startup','ScheduledTasks','Services','Applications','TCP','UDP','DNS','DoH')})

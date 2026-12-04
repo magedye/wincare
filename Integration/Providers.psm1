@@ -26,8 +26,9 @@ function Get-WinCareWorkspace {
     while ($folders.Count -and $visited -lt 20000 -and $watch.Elapsed.TotalSeconds -lt 8) {
         $folder=$folders.Dequeue()
         try {
-            $safe=Resolve-WinCareLocalPath -Path $folder.Path -Directory
-            $files=([IO.DirectoryInfo]::new($safe)).EnumerateFileSystemInfos().GetEnumerator()
+            $dirInfo=[IO.DirectoryInfo]::new($folder.Path)
+            if (($dirInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $skipped++; continue }
+            $files=$dirInfo.EnumerateFileSystemInfos().GetEnumerator()
             try {
                 while ($visited -lt 20000 -and $watch.Elapsed.TotalSeconds -lt 8 -and $files.MoveNext()) {
                     $item=$files.Current

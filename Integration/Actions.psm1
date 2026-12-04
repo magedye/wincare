@@ -71,10 +71,22 @@ function Write-WinCareProtectedAction {
 function Get-WinCareActionFailure {
     param([object]$ErrorRecord)
     $message=$ErrorRecord.Exception.Message
-    if ($message -match '^(Select |Type the exact approval phrase|The process observation is stale|The process is protected|The preview or recovery|The preview has expired|The preview is stale|Restore blocked|The destination is occupied|A protected |The setting is unavailable|The task is no longer|The service is no longer|The startup entry is no longer|The application is protected|The current-user AppX|The file does not have)') {
+    if ($message -match '^(Select |Type the exact approval phrase|The process observation is stale|The process is protected|The preview or recovery|The preview has expired|The preview is stale|Restore blocked|The destination is occupied|A protected |The setting is unavailable|The task is no longer|The service is no longer|The startup entry is no longer|The application is protected|The current-user AppX|The file does not have|Another WinCare action is in progress)') {
         return $message
     }
     return 'The target or its state could not be verified. Refresh the inventory and review your exact target.'
+}
+
+function Remove-WinCareExpiredPlans {
+    param([Parameter(Mandatory)][string]$Store)
+    $now = [datetime]::UtcNow
+    foreach ($planFile in @(Get-ChildItem -LiteralPath $Store -File -Filter '*.plan' -ErrorAction SilentlyContinue)) {
+        if ($planFile.Name -notmatch '^[0-9a-f]{32}\.plan$') { continue }
+        # Only prune clearly expired plans (> 10 minutes old); never touch .used or .recovery.
+        if (($now - $planFile.LastWriteTimeUtc).TotalMinutes -gt 10) {
+            try { [IO.File]::Delete((Resolve-WinCareLocalPath -Path $planFile.FullName)) } catch { $null = $_ }
+        }
+    }
 }
 
 function Write-WinCareActionAudit {
@@ -196,7 +208,13 @@ function New-WinCareActionPreview {
                 throw 'Select a matching Explorer preference recovery record.'
             }
             $fresh=Get-WinCareWindowsActionReview -Id $expected -Target $record.Snapshot.ActionTarget
-            if ($fresh.CurrentValue -ne $record.Snapshot.ProposedValue -or $fresh.ProposedValue -ne $record.Snapshot.CurrentValue) {
+            $wasAbsent = $record.Snapshot.PSObject.Properties['WasAbsent'] -and [bool]$record.Snapshot.WasAbsent
+            if ($fresh.CurrentValue -ne $record.Snapshot.ProposedValue) {
+                throw 'The preview is stale. The Explorer preference changed.'
+            }
+            if ($wasAbsent) {
+                $fresh | Add-Member -NotePropertyName RestoreToAbsent -NotePropertyValue $true -Force
+            } elseif ($fresh.ProposedValue -ne $record.Snapshot.CurrentValue) {
                 throw 'The preview is stale. The Explorer preference changed.'
             }
             $fresh | Add-Member -NotePropertyName RecoveryId -NotePropertyValue $Target
@@ -344,52 +362,103 @@ function Invoke-WinCareApprovedAction {
 }
 
 function Get-WinCareActionHistory {
-    param([string]$AuditFile)
-    if (-not (Test-Path -LiteralPath $AuditFile -PathType Leaf)) { return }
-    $entries=@(Get-Content -LiteralPath $AuditFile -Tail 200 -Encoding UTF8 | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json})
+    param([Parameter(Mandatory)][string]$Store)
+    # Read bounded cross-month & multi-segment audit entries (not limited to current month!).
+    $entries=@(Get-LsdrAuditEntries -AuditPath $Store -AllPeriods -Limit 500)
     $closed=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach($entry in @($entries | Sort-Object sequence -Descending)) {
+    $seenRecoveryTargets=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $rows=[Collections.Generic.List[object]]::new()
+
+    foreach($entry in $entries) {
         $details=$entry.details
-        if ($entry.result -eq 'Verified' -and $details -and $details.PSObject.Properties['RecoveryId']) {
-            $null=$closed.Add($details.RecoveryId)
+        if ($entry.result -eq 'Verified' -and $details -and $details.PSObject.Properties['RecoveryId'] -and $details.RecoveryId) {
+            $null=$closed.Add([string]$details.RecoveryId)
         }
-        $recoveryAction=$null
-        if ($entry.action -and $script:ActionDefinitions.ContainsKey($entry.action) -and
-            $entry.result -in @('Verified','Verification failed') -and -not $closed.Contains($entry.target)) {
-            $recoveryAction=$script:ActionDefinitions[$entry.action]['RecoveryAction']
-            if ($entry.action -eq 'WinCare.Service.Manage' -and
-                (-not (Test-Path -LiteralPath (Join-Path (Split-Path -LiteralPath $AuditFile) "$($entry.target).recovery") -PathType Leaf))) {$recoveryAction=$null}
-        }
-        [pscustomobject]@{Kind='Audited action';Name=$entry.action;State=$entry.result;Detail=$entry.timestampUtc;Sequence=$entry.sequence;
-            Risk=$entry.riskLevel;Approval=$entry.approvalState;Reference=if($entry.target -cmatch '^[a-f0-9]{32}$'){$entry.target};
-            RemovedAllocationBytes=if($details -and $details.PSObject.Properties['RemovedAllocationBytes']){$details.RemovedAllocationBytes};
-            ActionId=$recoveryAction;ActionTarget=if($recoveryAction){$entry.target};
-            PurgeTarget=if($recoveryAction -eq 'WinCare.Cache.Restore' -and $entry.result -eq 'Verified'){$entry.target}}
     }
+
+    foreach($entry in $entries) {
+        $details=$entry.details
+        $recoveryAction=$null
+        $recoveryFile = if ($entry.target -cmatch '^[a-f0-9]{32}$') { Join-Path $Store "$($entry.target).recovery" } else { $null }
+        $hasRecoveryFile = $recoveryFile -and (Test-Path -LiteralPath $recoveryFile -PathType Leaf)
+        if ($entry.action -and $script:ActionDefinitions.ContainsKey($entry.action) -and
+            $entry.result -in @('Verified','Verification failed','Failed') -and
+            -not $closed.Contains([string]$entry.target) -and $hasRecoveryFile) {
+            $recoveryAction=$script:ActionDefinitions[$entry.action]['RecoveryAction']
+            if ($recoveryAction) { $null=$seenRecoveryTargets.Add([string]$entry.target) }
+        }
+        $periodLabel = if ($entry.PSObject.Properties['auditPeriod']) { " [$($entry.auditPeriod)]" } else { '' }
+        $rows.Add([pscustomobject]@{
+            Kind='Audited action'; Name=$entry.action; State=$entry.result;
+            Detail="$($entry.timestampUtc)$periodLabel"; Sequence=$entry.sequence;
+            AuditPeriod=if($entry.PSObject.Properties['auditPeriod']){$entry.auditPeriod};
+            Risk=$entry.riskLevel; Approval=$entry.approvalState;
+            Reference=if($entry.target -cmatch '^[a-f0-9]{32}$'){$entry.target};
+            RemovedAllocationBytes=if($details -and $details.PSObject.Properties['RemovedAllocationBytes']){$details.RemovedAllocationBytes};
+            ActionId=$recoveryAction; ActionTarget=if($recoveryAction){$entry.target};
+            PurgeTarget=if($recoveryAction -eq 'WinCare.Cache.Restore' -and $entry.result -eq 'Verified'){$entry.target}
+        })
+    }
+
+    # Reconcile ANY remaining active *.recovery records on disk from older periods beyond the 500-entry page!
+    foreach ($recFile in @(Get-ChildItem -LiteralPath $Store -File -Filter '*.recovery' -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)) {
+        if ($recFile.Name -notmatch '^([0-9a-f]{32})\.recovery$') { continue }
+        $recId = $Matches[1]
+        if ($seenRecoveryTargets.Contains($recId) -or $closed.Contains($recId)) { continue }
+        try {
+            $rec = Read-WinCareProtectedAction -Store $Store -Id $recId -Kind recovery
+            $srcAction = [string]$rec.SourceAction
+            $recAction = if ($script:ActionDefinitions.ContainsKey($srcAction)) { $script:ActionDefinitions[$srcAction]['RecoveryAction'] } else { $null }
+            if ($recAction) {
+                $rows.Add([pscustomobject]@{
+                    Kind='Active recovery record'; Name=$srcAction; State='Recoverable';
+                    Detail="Active recovery custody from $($recFile.LastWriteTimeUtc.ToString('o'))";
+                    Risk='Low'; Approval='PreviouslyApproved'; Reference=$recId;
+                    ActionId=$recAction; ActionTarget=$recId;
+                    PurgeTarget=if($recAction -eq 'WinCare.Cache.Restore'){$recId}
+                })
+            }
+        }
+        catch { $null = $_ }
+    }
+
+    return $rows.ToArray()
 }
 
 function Invoke-WinCareActionRequest {
     [CmdletBinding()]
     param([object]$Proof,[ValidateSet('ActionPreview','ActionApply','ActionHistory','Maintenance')][string]$Route,[string]$InputValue,[string]$OtherInput)
-    foreach($name in @('Audit','Bootstrap','Security','Storage','ModuleRegistry','Config','Contracts','RemediationEngine')) {
-        Import-Module (Join-Path $Proof.Root "Core/$name.psm1") -Scope Global -DisableNameChecking -ErrorAction Stop
+    foreach($name in @('Audit','Bootstrap','Security','Storage','ModuleRegistry','Config','Contracts','ModuleRunner','RemediationEngine','HistoryStore')) {
+        $mPath = Join-Path $Proof.Root "Core/$name.psm1"
+        if (Test-Path -LiteralPath $mPath -PathType Leaf) {
+            Import-Module $mPath -Scope Global -DisableNameChecking -ErrorAction Stop
+        }
     }
     if ($Route -eq 'Maintenance') { return [pscustomobject]@{Status='Completed';Rows=@(Get-WinCareLSDRActionCatalog);Private=$false} }
     $store=Get-WinCareActionStore
     Add-Type -AssemblyName System.Security
     $lockPath=Join-Path $store 'operations.lock'
     if (Test-Path -LiteralPath $lockPath) { $lockPath=Resolve-WinCareLocalPath -Path $lockPath }
-    $lock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    try {
-        $audit=Get-LsdrAuditFilePath -AuditPath $store
-        if (Test-Path -LiteralPath $audit) {
-            $audit=Resolve-WinCareLocalPath -Path $audit
-            if ((Get-Item -LiteralPath $audit -Force).Length -gt 8MB -or -not (Test-LsdrAuditChain -AuditPath $store).IsValid) {
-                return [pscustomobject]@{Status='Blocked';Private=$true;Rows=@([pscustomobject]@{Kind='Action audit';Name='Audit verification';State='Blocked';Detail='The current audit file failed integrity or size checks.'})}
+    $lock=$null
+    $lockWatch=[Diagnostics.Stopwatch]::StartNew()
+    while ($null -eq $lock) {
+        try {
+            $lock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        } catch [IO.IOException] {
+            if ($lockWatch.ElapsedMilliseconds -ge 3000) {
+                return [pscustomobject]@{Status='Blocked';Private=$true;Rows=@([pscustomobject]@{Kind='Action decision';Name='Lock contention';State='Blocked';Detail='Another WinCare action is in progress. Try again once it completes.'})}
             }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    try {
+        Remove-WinCareExpiredPlans -Store $store
+        $chainCheck = Test-LsdrAuditChain -AuditPath $store -AllPeriods
+        if (-not $chainCheck.IsValid) {
+            return [pscustomobject]@{Status='Blocked';Private=$true;Rows=@([pscustomobject]@{Kind='Action audit';Name='Audit verification';State='Blocked';Detail='The action audit chain failed integrity verification. Review audit records before continuing.'})}
         }
         if ($Route -eq 'ActionHistory') {
-            $rows=@(Get-WinCareActionHistory -AuditFile $audit)
+            $rows=@(Get-WinCareActionHistory -Store $store)
             return [pscustomobject]@{Status='Completed';Rows=$rows;Private=$false}
         }
         try {
@@ -399,6 +468,14 @@ function Invoke-WinCareActionRequest {
             }
             $row=Invoke-WinCareApprovedAction -Store $store -Id $InputValue -Approval $OtherInput -Proof $Proof
             $status=if($row.Verified){'Completed'}else{'Failed'}
+            # Index action reference in shared SQLite DB (best-effort; native audit remains authoritative).
+            if (Get-Command -Name 'Register-LsdrHistoryActionReference' -ErrorAction SilentlyContinue) {
+                try {
+                    $recState = if ($row.ActionId) { 'Active' } elseif ($row.Verified) { 'Completed' } else { 'NeedsReconciliation' }
+                    Register-LsdrHistoryActionReference -ReferenceId $row.OperationId -ActionId $row.Name -Status $row.State `
+                        -AuditPeriod ([datetime]::UtcNow.ToString('yyyy-MM')) -RecoveryId $row.RecoveryId -RecoveryState $recState -Summary $row.Detail | Out-Null
+                } catch { $null = $_ }
+            }
             return [pscustomobject]@{Status=$status;Rows=@($row);Private=$true}
         } catch {
             $reference=if ($InputValue -cmatch '^[a-f0-9]{32}$') {$InputValue} else {[guid]::NewGuid().ToString('N')}
@@ -406,7 +483,7 @@ function Invoke-WinCareActionRequest {
             $row=[pscustomobject]@{Kind='Action decision';Name='Request blocked';State='Blocked';Detail=(Get-WinCareActionFailure $_)}
             return [pscustomobject]@{Status='Blocked';Rows=@($row);Private=$true}
         }
-    } finally { $lock.Dispose() }
+    } finally { if ($lock) { $lock.Dispose() } }
 }
 
 Export-ModuleMember -Function Invoke-WinCareActionRequest

@@ -1,571 +1,1105 @@
 ﻿#requires -Version 5.1
+<#
+.SYNOPSIS
+    WinCare Desktop Shell - Modern WPF UI with Light/Dark/System themes,
+    searchable grouped navigation, Favorites, Settings Center, History & Data Management,
+    specialized columns, KPI summary cards, structured evidence, and governed actions.
+#>
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot 'Requests.psm1') -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'Requests.psm1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Settings.psm1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Theme.psm1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'DesktopLogic.psm1') -DisableNameChecking -ErrorAction Stop
 
-function ConvertTo-WinCareRecordRow {
-    param([object]$Entry,[string]$Label='Record',[string]$Origin='LSDR')
-    $values=@{}
-    foreach ($key in @('Kind','Name','DisplayName','GroupLabel','Label','Terminal','Project','ProjectPath','Source','Detail','State','Status','Id',
-            'SentBytes','ReceivedBytes','Confidence','Attribution','Reason','ChangeType','RecordId','EndpointId','ChildId','targetKey','metricId','value','unit','evidenceId','Evidence')) {
-        $property=$Entry.PSObject.Properties[$key]
-        if ($property) { $values[$key]=$property.Value }
+function Test-WinCareIsElevated {
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        return ([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     }
-    $name=$values['Name']
-    if (-not $name) {
-        $name=@($values['DisplayName'],$values['GroupLabel'],$values['Label'],$values['Terminal'],$values['Project'],$values['ProjectPath'],$values['Id'],
-            $values['RecordId'],$values['EndpointId'],$values['ChildId'],$values['targetKey'],$values['metricId'],$values['evidenceId'] |
-            Where-Object { $_ } | Select-Object -First 1) -join ''
-    }
-    $detail=$values['Detail']
-    if (-not $detail) { $detail=$values['Reason'] }
-    if ($values.ContainsKey('SentBytes')) { $detail="Sent $($values['SentBytes']) B, received $($values['ReceivedBytes']) B" }
-    if ($values.ContainsKey('metricId')) { $detail="$($values['value']) $($values['unit'])" }
-    if ($detail -is [string] -and $detail.Length -gt 320) { $detail=$detail.Substring(0,320)+'...' }
-    [pscustomobject]@{
-        Kind=if ($Label -eq 'Snapshot change') {$Label} elseif ($values['Kind']) {$values['Kind']} else {$Label}
-        Name=if ($name) {$name} else {$Label}
-        Source=if ($values['Source']) {$values['Source']} else {$Origin}
-        State=@($values['State'],$values['Status'],$values['ChangeType'],$values['Confidence'],$values['Attribution'] | Where-Object {$_} | Select-Object -First 1) -join ''
-        Detail=$detail; Id=$values['Id']; Raw=if ($values['Evidence']) {$values['Evidence']} else {$Entry}
-    }
-}
-
-function ConvertTo-WinCareRows {
-    param([object]$Response)
-    if ($null -eq $Response.result) { return }
-    if ($Response.feature -eq 'package') {
-        foreach ($name in @('Release','Profile','Contract','InspectorSchema','HashStatus','SignatureStatus','AllSignedReady')) {
-            [pscustomobject]@{Kind='Package';Name=$name;Source='LSDR';State=[string]$Response.result.$name;Detail=$null;Raw=$Response.result}
-        }
-        return
-    }
-    $packet=$Response.result
-    if ($packet.PSObject.Properties['provider']) {
-        foreach ($entry in $packet.coverage) {
-            ConvertTo-WinCareRecordRow -Entry ([pscustomobject]@{Kind='Coverage';Name=$entry.Source;Detail=$entry.Message;Status=$entry.Status;Evidence=$entry}) -Origin $packet.provider
-        }
-        foreach ($entry in $packet.records) { ConvertTo-WinCareRecordRow -Entry $entry -Origin $packet.provider }
-        return
-    }
-
-    $extension=$packet.extensions.inspector
-    foreach ($key in @('query','host')) {
-        $field=$extension.PSObject.Properties[$key]
-        if ($field -and $field.Value) { [pscustomobject]@{Kind='Scope';Name=$key;Source='LSDR';State='';Detail='';Raw=$field.Value} }
-    }
-    foreach ($entry in $extension.coverage) {
-        [pscustomobject]@{Kind='Coverage';Name=$entry.Source;Source='LSDR';State=$entry.Status;Detail=$entry.Message;Raw=$entry}
-    }
-    foreach ($entry in $packet.errors) {
-        [pscustomobject]@{Kind='Error';Name=$entry.code;Source='LSDR';State='Unavailable';Detail=$entry.message;Raw=$entry}
-    }
-    foreach ($entry in $packet.findings) {
-        [pscustomobject]@{Kind='Finding';Name=$entry.title;Source='LSDR';State=$entry.severity;Detail=$entry.summary;Raw=$entry}
-    }
-    $sections=[ordered]@{srum='SRUM totals';comparison='Comparison';exports='Report files';inspection='Inspection details';
-        resources='Sample summary';dashboard='Overview';applications='Application family';projects='Project attribution';projectPorts='Project port';
-        terminals='Terminal';serviceRestarts='Service restart';repetitions='Repeated execution';relationships='Relationship';contextRecords='Context record'}
-    foreach ($key in $sections.Keys) {
-        $property=$extension.data.PSObject.Properties[$key]
-        if ($property -and $property.Value) {
-            foreach ($entry in @($property.Value)) { ConvertTo-WinCareRecordRow -Entry $entry -Label $sections[$key] }
-        }
-    }
-    $comparison=$extension.data.PSObject.Properties['comparison']
-    if ($comparison -and $comparison.Value) {
-        foreach ($change in $comparison.Value.Changes) { ConvertTo-WinCareRecordRow -Entry $change -Label 'Snapshot change' }
-    }
-    $records=$extension.data.PSObject.Properties['records']
-    if ($records) { foreach ($entry in $records.Value) { ConvertTo-WinCareRecordRow -Entry $entry } }
-    foreach ($entry in $packet.metrics) { ConvertTo-WinCareRecordRow -Entry $entry -Label 'Metric' }
-    foreach ($entry in $extension.evidence) { ConvertTo-WinCareRecordRow -Entry $entry -Label 'Evidence' }
+    catch { return $false }
 }
 
 function New-WinCareWindow {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$EngineRoot)
-    Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
-    $catalog=Get-WinCareCatalog
-    [xml]$layout=@'
+    $script:wcEngineRoot = $EngineRoot
+    Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
+    $script:wcCatalog = Get-WinCareCatalog
+    $prefs = Get-WinCarePreferences
+    $script:wcIsElevated = Test-WinCareIsElevated
+
+    [xml]$layout = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCare" Width="1080" Height="720" MinWidth="800" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#F3F6FA" FontFamily="Segoe UI" FontSize="13">
+        Title="WinCare" Width="1240" Height="800" MinWidth="880" MinHeight="620"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13">
+  <Window.Resources>
+    <Style TargetType="{x:Type DataGridColumnHeader}">
+      <Setter Property="Background" Value="{DynamicResource Brush.GridHeaderBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardBorder}"/>
+      <Setter Property="BorderThickness" Value="0,0,1,1"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style TargetType="{x:Type DataGridRow}">
+      <Setter Property="Background" Value="{DynamicResource Brush.SurfaceBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Brush.SelectionBg}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Brush.SelectionFg}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type DataGridCell}">
+      <Setter Property="Padding" Value="6,3"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Brush.SelectionBg}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Brush.SelectionFg}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type TextBox}">
+      <Setter Property="Background" Value="{DynamicResource Brush.InputBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.InputBorder}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource Brush.TextPrimary}"/>
+    </Style>
+    <Style TargetType="{x:Type Button}">
+      <Setter Property="Background" Value="{DynamicResource Brush.BtnViewBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.BtnViewFg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Opacity" Value="0.52"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Background="#11283D" Grid.Column="0" Padding="18">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="SidebarCol" Width="256" MinWidth="195" MaxWidth="380"/>
+      <ColumnDefinition Width="4"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Collapsible, Searchable Navigation Sidebar with Pinned Favorites -->
+    <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource Brush.SidebarBg}" Padding="14,14,12,12">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-          <TextBlock Text="WinCare" Foreground="White" FontSize="27" FontWeight="SemiBold"/>
-          <TextBlock Text="Windows management" Foreground="#D2E1EF"/>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+          <DockPanel>
+            <Button x:Name="ThemeQuickToggle" DockPanel.Dock="Right" Content="Theme" Padding="8,2" FontSize="11" ToolTip="Cycle Light / Dark / System theme"/>
+            <TextBlock Text="WinCare" Foreground="White" FontSize="24" FontWeight="SemiBold"/>
+          </DockPanel>
+          <TextBlock x:Name="SubtitleText" Text="Windows investigation &amp; management" Foreground="#B8D0E8" FontSize="11" Margin="0,1,0,8"/>
+          <TextBox x:Name="NavSearch" Height="27" Padding="6,3" VerticalContentAlignment="Center" AutomationProperties.Name="Search navigation features" ToolTip="Filter navigation features"/>
         </StackPanel>
-        <TextBlock x:Name="Version" DockPanel.Dock="Bottom" Foreground="#D2E1EF" Margin="0,12,0,0"/>
-        <ListBox x:Name="Navigation" DisplayMemberPath="Name" AutomationProperties.Name="Features" VirtualizingPanel.IsVirtualizingWhenGrouping="True">
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+          <TextBlock x:Name="PrivilegeBadge" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,2"/>
+          <TextBlock x:Name="Version" Foreground="#93C5FD" FontSize="11"/>
+        </StackPanel>
+
+        <ListBox x:Name="Navigation" DisplayMemberPath="DisplayTitle" AutomationProperties.Name="Features"
+                 Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Brush.SidebarText}"
+                 VirtualizingPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.GroupStyle>
             <GroupStyle>
-              <GroupStyle.HeaderTemplate>
-                <DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="5,8,0,3" Foreground="#233B51"/></DataTemplate>
-              </GroupStyle.HeaderTemplate>
+              <GroupStyle.ContainerStyle>
+                <Style TargetType="{x:Type GroupItem}">
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="{x:Type GroupItem}">
+                        <Expander IsExpanded="True" Foreground="#93C5FD" Margin="0,4,0,2">
+                          <Expander.Header>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" Foreground="#93C5FD"/>
+                          </Expander.Header>
+                          <ItemsPresenter Margin="4,2,0,2"/>
+                        </Expander>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </GroupStyle.ContainerStyle>
             </GroupStyle>
           </ListBox.GroupStyle>
         </ListBox>
       </DockPanel>
     </Border>
-    <Grid Grid.Column="1" Margin="24,20">
+
+    <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.CardBorder}" ResizeBehavior="PreviousAndNext"/>
+
+    <!-- Main Workspace -->
+    <Grid Grid.Column="2" Margin="18,14">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="115"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*" MinHeight="160"/>
+        <RowDefinition Height="5"/>
+        <RowDefinition x:Name="EvidenceRow" Height="148" MinHeight="72"/>
+        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
+
+      <!-- Header + Pin Favorite + Quick Banners -->
       <StackPanel Grid.Row="0">
-        <TextBlock x:Name="Heading" FontSize="26" Foreground="#11283D" FontWeight="SemiBold"/>
-        <TextBlock x:Name="Description" Margin="0,4,0,9" TextWrapping="Wrap"/>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="PinFavorite" Content="&#x2606; Pin" Padding="10,4" Margin="0,0,6,0" ToolTip="Pin or unpin this feature in Favorites"/>
+            <Button x:Name="OpenSettingsBtn" Content="&#x2699; Settings" Padding="10,4" ToolTip="Open Settings Center"/>
+          </StackPanel>
+          <TextBlock x:Name="Heading" FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold"/>
+        </DockPanel>
+        <TextBlock x:Name="Description" Margin="0,3,0,8" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
+
+        <Border x:Name="PrivilegeBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerWarnBg}" CornerRadius="4" Padding="10,6" Margin="0,0,0,6">
+          <TextBlock x:Name="PrivilegeBannerText" Foreground="{DynamicResource Brush.BannerWarnFg}" TextWrapping="Wrap" FontSize="12"/>
+        </Border>
+        <Border x:Name="HistoricalBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" CornerRadius="4" Padding="10,6" Margin="0,0,0,6">
+          <TextBlock x:Name="HistoricalBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12"/>
+        </Border>
       </StackPanel>
-      <StackPanel Grid.Row="1">
-        <TextBlock x:Name="InputLabel"/>
-        <DockPanel Margin="0,2,0,4">
-          <Button x:Name="Browse" DockPanel.Dock="Right" Content="Browse..." Margin="6,0,0,0" Padding="8,0"/>
-          <TextBox x:Name="Input" AutomationProperties.Name="Request input"/>
-        </DockPanel>
-        <TextBlock x:Name="OtherLabel"/>
-        <DockPanel Margin="0,2,0,4">
-          <Button x:Name="BrowseOther" DockPanel.Dock="Right" Content="Browse..." AutomationProperties.Name="Browse for after snapshot" Margin="6,0,0,0" Padding="8,0"/>
-          <TextBox x:Name="Other" AutomationProperties.Name="Second request input"/>
-        </DockPanel>
-        <WrapPanel x:Name="OptionsPanel" Margin="0,0,0,4"/>
-        <TextBlock x:Name="ApprovalHint" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,2,0,5"/>
-        <DockPanel Margin="0,4,0,8">
-          <Button x:Name="Collect" Content="_Collect" Width="94" Height="29" Margin="0,0,8,0"/>
-          <Button x:Name="Cancel" Content="Ca_ncel" Width="82" Height="29" Margin="0,0,12,0" IsEnabled="False"/>
-          <ComboBox x:Name="Kinds" AutomationProperties.Name="Result kind" Width="124" Margin="0,0,10,0"/>
-          <TextBlock Text="Filter" VerticalAlignment="Center" Margin="0,0,7,0"/>
-          <TextBox x:Name="Filter" AutomationProperties.Name="Filter results" VerticalContentAlignment="Center"/>
+
+      <!-- 4 KPI Summary Cards -->
+      <UniformGrid x:Name="CardsPanel" Grid.Row="1" Columns="4" Margin="0,0,0,8">
+        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
+          <StackPanel>
+            <TextBlock x:Name="Card0Label" Text="Records" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+            <TextBlock x:Name="Card0Value" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+            <TextBlock x:Name="Card0Sub" Text="Ready" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+          </StackPanel>
+        </Border>
+        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
+          <StackPanel>
+            <TextBlock x:Name="Card1Label" Text="Findings / Alerts" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+            <TextBlock x:Name="Card1Value" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+            <TextBlock x:Name="Card1Sub" Text="None detected" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+          </StackPanel>
+        </Border>
+        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
+          <StackPanel>
+            <TextBlock x:Name="Card2Label" Text="Coverage" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+            <TextBlock x:Name="Card2Value" Text="Full" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+            <TextBlock x:Name="Card2Sub" Text="No provider gaps" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+          </StackPanel>
+        </Border>
+        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6">
+          <StackPanel>
+            <TextBlock x:Name="Card3Label" Text="Observation Mode" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+            <TextBlock x:Name="Card3Value" Text="Live" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+            <TextBlock x:Name="Card3Sub" Text="Ready" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+
+      <!-- Request Inputs, Options, Specialized Action Bars & Results Toolbar -->
+      <StackPanel Grid.Row="2">
+        <Grid Margin="0,0,0,2">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition x:Name="OtherInputCol" Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0">
+            <TextBlock x:Name="InputLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="11"/>
+            <DockPanel Margin="0,2,0,3">
+              <Button x:Name="Browse" DockPanel.Dock="Right" Content="Browse..." Margin="6,0,0,0" Padding="9,2"/>
+              <TextBox x:Name="Input" AutomationProperties.Name="Request input" Padding="5,2"/>
+            </DockPanel>
+          </StackPanel>
+          <StackPanel x:Name="OtherInputPanel" Grid.Column="2" MinWidth="260">
+            <TextBlock x:Name="OtherLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="11"/>
+            <DockPanel Margin="0,2,0,3">
+              <Button x:Name="BrowseOther" DockPanel.Dock="Right" Content="Browse..." AutomationProperties.Name="Browse for after snapshot" Margin="6,0,0,0" Padding="9,2"/>
+              <TextBox x:Name="Other" AutomationProperties.Name="Second request input" Padding="5,2"/>
+            </DockPanel>
+          </StackPanel>
+        </Grid>
+        <WrapPanel x:Name="OptionsPanel" Margin="0,0,0,3"/>
+        <TextBlock x:Name="ApprovalHint" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{DynamicResource Brush.BannerWarnFg}" Margin="0,2,0,5"/>
+
+        <!-- Dedicated Interactive Settings Center Panel (Visible on Settings route) -->
+        <Border x:Name="SettingsPanel" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,2,0,6">
+          <StackPanel>
+            <TextBlock Text="WinCare Preferences (Applied immediately; separated from trusted policies and approvals)" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,8"/>
+            <WrapPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Theme" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetTheme" Width="110"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Font size" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetFontSize" Width="105"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Density" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetDensity" Width="115"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Startup page" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetStartupPage" Width="130"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Time format" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetTimeFormat" Width="95"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Default health profile" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetHealthProfile" Width="105"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Export format" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <ComboBox x:Name="SetExportFormat" Width="95"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,14,6">
+                <TextBlock Text="Retention (days)" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBox x:Name="SetRetentionDays" Width="80" Padding="4,2"/>
+              </StackPanel>
+            </WrapPanel>
+            <WrapPanel Margin="0,4,0,6">
+              <CheckBox x:Name="SetAutoSaveHistory" Content="Auto-save observations to shared SQLite history" Margin="0,0,16,4" Foreground="{DynamicResource Brush.TextPrimary}"/>
+              <CheckBox x:Name="SetReuseProof" Content="Reuse verified session engine proof for read-only views" Margin="0,0,16,4" Foreground="{DynamicResource Brush.TextPrimary}"/>
+              <CheckBox x:Name="SetOpenFavorites" Content="Start on Favorites view" Margin="0,0,16,4" Foreground="{DynamicResource Brush.TextPrimary}"/>
+              <CheckBox x:Name="SetShareSafe" Content="ShareSafe report masking" Margin="0,0,16,4" Foreground="{DynamicResource Brush.TextPrimary}"/>
+            </WrapPanel>
+            <WrapPanel>
+              <Button x:Name="SaveSettingsBtn" Content="&#x2714; Save settings" Padding="12,4" Margin="0,0,8,0"/>
+              <Button x:Name="ResetAppearanceBtn" Content="Reset appearance" Padding="10,4" Margin="0,0,8,0"/>
+              <Button x:Name="RestoreDefaultsBtn" Content="Restore defaults" Padding="10,4" Margin="0,0,8,0"/>
+              <Button x:Name="ExportSettingsBtn" Content="&#x2B07; Export settings" Padding="10,4" Margin="0,0,8,0"/>
+              <Button x:Name="ImportSettingsBtn" Content="&#x2B06; Import settings" Padding="10,4"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Dedicated History & Data Management Action Bar -->
+        <WrapPanel x:Name="HistoryBar" Visibility="Collapsed" Margin="0,0,0,6">
+          <Button x:Name="HistOpenBtn" Content="&#x2197; Open saved" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistPinBtn" Content="&#x2605; Pin" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistUnpinBtn" Content="Unpin" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistArchiveBtn" Content="Archive" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistBaselineBtn" Content="Save baseline" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistCompareBtn" Content="Compare selected" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistDeleteBtn" Content="&#x26A0; Delete record" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistIntegrityBtn" Content="Check integrity" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistBackupBtn" Content="&#x2B07; Backup DB" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistRestoreBtn" Content="&#x2B06; Restore DB" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistImportBtn" Content="Import legacy" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="HistRetentionBtn" Content="Run retention" Padding="9,3" Margin="0,0,6,4"/>
+        </WrapPanel>
+
+        <!-- Dedicated Favorites Action Bar -->
+        <WrapPanel x:Name="FavoritesBar" Visibility="Collapsed" Margin="0,0,0,6">
+          <Button x:Name="FavOpenBtn" Content="&#x2197; Open feature (no collect)" Padding="10,3" Margin="0,0,6,4"/>
+          <Button x:Name="FavUpBtn" Content="&#x25B2; Move up" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="FavDownBtn" Content="&#x25BC; Move down" Padding="9,3" Margin="0,0,6,4"/>
+          <Button x:Name="FavRemoveBtn" Content="Unpin" Padding="9,3" Margin="0,0,6,4"/>
+        </WrapPanel>
+
+        <!-- Unified Results Toolbar -->
+        <DockPanel Margin="0,2,0,6">
+          <Button x:Name="Collect" Content="&#x25B6; _Collect" MinWidth="104" Height="30" Margin="0,0,6,0" Padding="10,2" FontWeight="SemiBold"/>
+          <Button x:Name="Cancel" Content="&#x23F9; Ca_ncel" MinWidth="84" Height="30" Margin="0,0,10,0" Padding="8,2" IsEnabled="False"/>
+          <ComboBox x:Name="Kinds" AutomationProperties.Name="Result kind" Width="134" Height="28" Margin="0,0,8,0"/>
+          <ComboBox x:Name="ViewMode" AutomationProperties.Name="View mode" Width="105" Height="28" Margin="0,0,8,0"/>
+          <Button x:Name="ResetViewBtn" DockPanel.Dock="Right" Content="Reset view" Height="28" Padding="8,2" Margin="6,0,0,0"/>
+          <Button x:Name="SavePresetBtn" DockPanel.Dock="Right" Content="&#x2605; Save preset" Height="28" Padding="8,2" Margin="6,0,0,0"/>
+          <TextBlock Text="Filter" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
+          <TextBox x:Name="Filter" AutomationProperties.Name="Filter results" Height="28" VerticalContentAlignment="Center" Padding="5,2"/>
         </DockPanel>
         <ProgressBar x:Name="Busy" Height="4" Margin="0,0,0,4" Visibility="Collapsed" IsIndeterminate="True"/>
       </StackPanel>
-      <TextBlock x:Name="Status" Grid.Row="2" TextWrapping="Wrap" Margin="0,0,0,8"/>
-      <DataGrid Grid.Row="3" x:Name="Results" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" EnableRowVirtualization="True" AutomationProperties.Name="Diagnostic results">
+
+      <TextBlock x:Name="Status" Grid.Row="3" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,6"/>
+
+      <!-- Virtualized Specialized DataGrid -->
+      <DataGrid Grid.Row="4" x:Name="Results" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
+                EnableRowVirtualization="True" EnableColumnVirtualization="True" GridLinesVisibility="Horizontal"
+                RowHeight="{DynamicResource Grid.RowHeight}" Background="{DynamicResource Brush.SurfaceBg}"
+                AlternatingRowBackground="{DynamicResource Brush.GridAltRowBg}"
+                Foreground="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.CardBorder}"
+                HeadersVisibility="Column" AutomationProperties.Name="Diagnostic results">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="100"/>
+          <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="115"/>
           <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
-          <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="*"/>
-          <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="100"/>
-          <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="2*"/>
+          <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="120"/>
+          <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="110"/>
+          <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="3*"/>
         </DataGrid.Columns>
       </DataGrid>
-      <WrapPanel Grid.Row="4" Margin="0,5,0,4">
-        <TextBlock Text="Selected evidence" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold"/>
-        <Button x:Name="UseSelection" Content="Use selection" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="OpenRun" Content="Open run" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="SaveBaseline" Content="Save as baseline" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="UseBefore" Content="Set as before" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="UseAfter" Content="Set as after" Margin="0,0,6,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="InspectCurrent" Content="Inspect current record" Padding="6,1" Visibility="Collapsed"/>
-        <ComboBox x:Name="ServiceOperation" Width="124" Margin="6,0,0,0" Visibility="Collapsed" AutomationProperties.Name="Service operation"/>
-        <Button x:Name="PreviewAction" Content="Preview action" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="PreviewTerminate" Content="Preview termination" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="PreviewPurge" Content="Review permanent removal" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
-        <Button x:Name="PrepareApproval" Content="Review approval" Margin="6,0,0,0" Padding="6,1" Visibility="Collapsed"/>
-      </WrapPanel>
-      <TextBox Grid.Row="5" x:Name="Evidence" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="Selected evidence"/>
-      <Expander Grid.Row="6" x:Name="ReportPanel" Header="Export displayed evidence" IsEnabled="False" Margin="0,7,0,0">
-        <DockPanel Margin="0,4,0,0">
-          <Button x:Name="Export" Content="_Export" DockPanel.Dock="Right" Padding="10,2"/>
-          <Button x:Name="BrowseExport" Content="Browse..." AutomationProperties.Name="Browse for export folder" DockPanel.Dock="Right" Margin="6,0" Padding="6,2"/>
-          <TextBox x:Name="ExportFolder" AutomationProperties.Name="Existing local export folder"/>
-        </DockPanel>
-      </Expander>
+
+      <GridSplitter Grid.Row="5" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.CardBorder}" ResizeBehavior="PreviousAndNext"/>
+
+      <!-- Structured Evidence + Contextual Action Buttons -->
+      <DockPanel Grid.Row="6" Margin="0,4,0,0">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+          <TextBlock Text="Selected evidence" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+          <Button x:Name="EvidenceModeBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11"/>
+          <Button x:Name="CopyEvidenceBtn" Content="Copy" Padding="7,2" Margin="0,0,10,2" FontSize="11"/>
+          <Button x:Name="UseSelection" Content="Use selection" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="OpenRun" Content="Open run" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="SaveBaseline" Content="Save as baseline" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="UseBefore" Content="Set as before" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="UseAfter" Content="Set as after" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="InspectCurrent" Content="Inspect current" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <ComboBox x:Name="ServiceOperation" Width="148" Margin="0,0,6,2" Visibility="Collapsed" AutomationProperties.Name="Service operation"/>
+          <Button x:Name="PreviewAction" Content="&#x26A1; Preview action" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
+          <Button x:Name="PreviewTerminate" Content="&#x26A0; Preview termination" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
+          <Button x:Name="PreviewPurge" Content="&#x26A0; Review permanent removal" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
+          <Button x:Name="PrepareApproval" Content="&#x26A1; Review approval" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
+        </WrapPanel>
+        <TextBox x:Name="Evidence" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                 FontFamily="Consolas" FontSize="12" Padding="8,6"
+                 Background="{DynamicResource Brush.SurfaceBg}" Foreground="{DynamicResource Brush.TextPrimary}"
+                 BorderBrush="{DynamicResource Brush.CardBorder}" AutomationProperties.Name="Selected evidence"/>
+      </DockPanel>
+
+      <!-- Footer -->
+      <DockPanel Grid.Row="7" Margin="0,6,0,0">
+        <Button x:Name="Export" DockPanel.Dock="Right" Content="&#x2B07; Export displayed..." Padding="12,4" IsEnabled="False"/>
+        <TextBlock x:Name="FooterNotice" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
+                   Text="Local-first Windows PowerShell 5.1 | Read-only default | No automatic system changes"/>
+      </DockPanel>
     </Grid>
   </Grid>
 </Window>
 '@
-    $reader=[Xml.XmlNodeReader]::new($layout)
-    try { $window=[Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Close() }
-    $view=@{}
-    foreach ($name in @('Version','Navigation','Heading','Description','InputLabel','Input','OtherLabel','Other','Collect','Cancel','Filter','Busy','Status','Results','Evidence',
-            'Browse','BrowseOther','OptionsPanel','Kinds','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ReportPanel','Export','ExportFolder','BrowseExport',
-            'ApprovalHint','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','ServiceOperation')) {
-        $view[$name]=$window.FindName($name)
+
+    $reader = [Xml.XmlNodeReader]::new($layout)
+    $script:wcWindow = [Windows.Markup.XamlReader]::Load($reader)
+    $script:wcControls = @{}
+    foreach ($name in @(
+        'SidebarCol','SidebarBorder','ThemeQuickToggle','NavSearch','PrivilegeBadge','Version','Navigation',
+        'PinFavorite','OpenSettingsBtn','Heading','Description','PrivilegeBanner','PrivilegeBannerText',
+        'HistoricalBanner','HistoricalBannerText','CardsPanel','Card0Label','Card0Value','Card0Sub',
+        'Card1Label','Card1Value','Card1Sub','Card2Label','Card2Value','Card2Sub','Card3Label','Card3Value','Card3Sub',
+        'InputLabel','Input','Browse','OtherInputPanel','OtherLabel','Other','BrowseOther','OptionsPanel','ApprovalHint',
+        'SettingsPanel','SetTheme','SetFontSize','SetDensity','SetStartupPage','SetTimeFormat','SetHealthProfile',
+        'SetExportFormat','SetRetentionDays','SetAutoSaveHistory','SetReuseProof','SetOpenFavorites','SetShareSafe',
+        'SaveSettingsBtn','ResetAppearanceBtn','RestoreDefaultsBtn','ExportSettingsBtn','ImportSettingsBtn',
+        'HistoryBar','HistOpenBtn','HistPinBtn','HistUnpinBtn','HistArchiveBtn','HistBaselineBtn','HistCompareBtn',
+        'HistDeleteBtn','HistIntegrityBtn','HistBackupBtn','HistRestoreBtn','HistImportBtn','HistRetentionBtn',
+        'FavoritesBar','FavOpenBtn','FavUpBtn','FavDownBtn','FavRemoveBtn',
+        'Collect','Cancel','Kinds','ViewMode','ResetViewBtn','SavePresetBtn','Filter','Busy','Status','Results',
+        'EvidenceRow','EvidenceModeBtn','CopyEvidenceBtn','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter',
+        'InspectCurrent','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','Evidence','Export'
+    )) {
+        $script:wcControls[$name] = $script:wcWindow.FindName($name)
     }
-    $dispatcher=@{Active=$null; Cache=[ordered]@{}; Closing=$false; Last=$null; Collection=$null;
-        Page=$null; Inputs=@{}; Options=@{}; Exporting=$false; ExportResult=$null; ConfirmationId=$null}
-    $window.Tag=$dispatcher
-    $view.ServiceOperation.ItemsSource=@('Start','Stop','Restart','Automatic','Manual','Disabled')
-    $view.ServiceOperation.SelectedIndex=0
-    $view.Version.Text='Release candidate ' + $catalog.Version
-    $timer=[Windows.Threading.DispatcherTimer]::new()
-    $timer.Interval=[timespan]::FromMilliseconds(80)
-    $makeRows=(Get-Command ConvertTo-WinCareRows).ScriptBlock
-    $start=(Get-Command Start-WinCareRequest).ScriptBlock
-    $receive=(Get-Command Receive-WinCareRequest).ScriptBlock
-    $stop=(Get-Command Stop-WinCareRequest).ScriptBlock
-    $filterRows={
-        param($row)
-        if ($view.Kinds.SelectedItem -and $view.Kinds.SelectedItem -ne 'All kinds' -and $row.Kind -ne $view.Kinds.SelectedItem) { return $false }
-        $text=$view.Filter.Text.Trim()
-        if (-not $text) { return $true }
-        $id=$row.PSObject.Properties['Id']
-        $key=if ($id) {$id.Value} else {''}
-        return ((@($row.Kind,$row.Name,$row.Source,$row.State,$row.Detail,$key) -join ' ').IndexOf($text,[StringComparison]::OrdinalIgnoreCase) -ge 0)
-    }.GetNewClosure()
-    $display={
-        param($response)
-        $dispatcher.Last=$response
-        $view.Evidence.Clear()
-        $wrapper=[Collections.ObjectModel.ObservableCollection[object]]::new()
-        foreach ($row in (& $makeRows $response)) { $wrapper.Add($row) }
-        $kind=$view.Kinds.SelectedItem
-        $view.Kinds.ItemsSource=@('All kinds')+@($wrapper | ForEach-Object Kind | Sort-Object -Unique)
-        $view.Kinds.SelectedItem=if ($kind -in $view.Kinds.ItemsSource) {$kind} else {'All kinds'}
-        $dispatcher.Collection=[Windows.Data.CollectionViewSource]::GetDefaultView($wrapper)
-        $dispatcher.Collection.Filter=[Predicate[object]]$filterRows
-        $view.Results.ItemsSource=$dispatcher.Collection
-        $time='';$quality=''
-        if ($response.result -and $response.result.PSObject.Properties['completedAtUtc']) {
-            $time=' | Observed: ' + ([datetimeoffset]$response.result.completedAtUtc).ToString('u')
-            $quality=' | Quality: ' + $response.result.dataQuality
-        }
-        $view.Collect.Content=switch ($dispatcher.Page) {
-            'baseline' {'_Save'} 'action-preview' {'_Preview'} 'action-apply' {'_Apply'}
-            default {if ($response.result) {'_Refresh'} else {'_Collect'}}
-        }
-        $view.Status.Text=('{0}{1}{2} | {3} rows | {4} ms {5}' -f $response.status,$quality,$time,$wrapper.Count,$response.elapsedMs,$response.message).Trim()
-        $private=$response.result -and $response.result.PSObject.Properties['privateEvidence'] -and $response.result.privateEvidence
-        $view.ReportPanel.IsEnabled=$response.status -in @('Completed','Partial') -and $null -ne $response.result -and $response.feature -ne 'package' -and -not $private
-        if ($dispatcher.Page -in @('action-preview','action-apply') -and $view.Results.Items.Count -gt 0) { $view.Results.SelectedIndex=0 }
-    }.GetNewClosure()
-    $view.Filter.Add_TextChanged({ if ($dispatcher.Collection) { $dispatcher.Collection.Refresh() } }.GetNewClosure())
-    $view.Kinds.Add_SelectionChanged({ if ($dispatcher.Collection) { $dispatcher.Collection.Refresh() } }.GetNewClosure())
-    $getAction={
-        param($row)
-        if (-not $row) { return }
-        $raw=$row.Raw
-        if ($raw.PSObject.Properties['ActionId'] -and $raw.ActionId -and $raw.PSObject.Properties['ActionTarget']) {
-            return [pscustomobject]@{Id=$raw.ActionId;Target=[string]$raw.ActionTarget}
-        }
-        if ($row.Kind -eq 'Process' -and $dispatcher.Page -in @('inventory','search','projects','port') -and
-            $raw.PSObject.Properties['ProcessId'] -and $raw.PSObject.Properties['CreationDate'] -and $raw.CreationDate) {
-            $date=[string]$raw.CreationDate
-            if ($raw.CreationDate -is [datetime]) { $date=$raw.CreationDate.ToUniversalTime().ToString('o') }
-            if ($date -match '^[0-9T:.Z+-]{16,35}$') {
-                return [pscustomobject]@{Id='WinCare.Process.Close';Target="$($raw.ProcessId)|$date"}
+
+    # Populate static dropdowns
+    foreach ($sOp in @('Start','Stop','Restart','Set Automatic','Set Manual','Set Disabled')) { $null = $script:wcControls.ServiceOperation.Items.Add($sOp) }
+    $script:wcControls.ServiceOperation.SelectedIndex = 0
+    foreach ($vm in @('Structured','Compact','Detailed')) { $null = $script:wcControls.ViewMode.Items.Add($vm) }
+    $script:wcControls.ViewMode.SelectedItem = [string]$prefs.output.defaultViewMode
+    if ($script:wcControls.ViewMode.SelectedIndex -lt 0) { $script:wcControls.ViewMode.SelectedIndex = 0 }
+
+    foreach ($t in @('Light','Dark','System')) { $null = $script:wcControls.SetTheme.Items.Add($t) }
+    foreach ($fs in @('Small','Standard','Large')) { $null = $script:wcControls.SetFontSize.Items.Add($fs) }
+    foreach ($dn in @('Compact','Comfortable','Spacious')) { $null = $script:wcControls.SetDensity.Items.Add($dn) }
+    foreach ($sp in @('dashboard','favorites','history-data','system','diagnostics','inventory','network')) { $null = $script:wcControls.SetStartupPage.Items.Add($sp) }
+    foreach ($tf in @('Local','UTC')) { $null = $script:wcControls.SetTimeFormat.Items.Add($tf) }
+    foreach ($hp in @('Quick','Standard','Full')) { $null = $script:wcControls.SetHealthProfile.Items.Add($hp) }
+    foreach ($ef in @('Html','Json','Csv','Text')) { $null = $script:wcControls.SetExportFormat.Items.Add($ef) }
+
+    $script:wcControls.Version.Text = "WinCare $($script:wcCatalog.Version) | LSDR 0.3.0-rc.1"
+    $script:wcControls.PrivilegeBadge.Text = if ($script:wcIsElevated) { 'Privilege: Administrator' } else { 'Privilege: Standard user' }
+
+    $script:wcState = [pscustomobject]@{
+        Operation    = $null
+        Action       = 'Collect'
+        Rows         = @()
+        Export       = $null
+        Cache        = @{}
+        Order        = [Collections.Generic.List[string]]::new()
+        Options      = @{}
+        Before       = $null
+        After        = $null
+        RawEvidence  = $false
+        Prefs        = $prefs
+        NavItems     = @()
+        ComparePick1 = $null
+        Last         = $null
+        ExportResult = $null
+    }
+    $script:wcWindow.Tag = [pscustomobject]@{ Active=$null; Last=$null; ExportResult=$null; Options=@{} }
+
+    $script:wcGlyphStarFilled = [string][char]0x2605
+    $script:wcGlyphStarOpen   = [string][char]0x2606
+    $script:wcGlyphPlay       = [string][char]0x25B6
+    $script:wcGlyphBolt       = [string][char]0x26A1
+    $script:wcGlyphEmDash     = [string][char]0x2014
+
+    $script:wcApplySemanticButtonColors = {
+        $r = $script:wcWindow.Resources
+        $script:wcControls.Collect.Background = $r['Brush.BtnCollectBg']; $script:wcControls.Collect.Foreground = $r['Brush.BtnCollectFg']
+        $script:wcControls.Export.Background = $r['Brush.BtnExportBg']; $script:wcControls.Export.Foreground = $r['Brush.BtnExportFg']
+        $script:wcControls.PreviewAction.Background = $r['Brush.BtnActionBg']; $script:wcControls.PreviewAction.Foreground = $r['Brush.BtnActionFg']
+        $script:wcControls.PrepareApproval.Background = $r['Brush.BtnActionBg']; $script:wcControls.PrepareApproval.Foreground = $r['Brush.BtnActionFg']
+        $script:wcControls.PreviewTerminate.Background = $r['Brush.BtnDangerBg']; $script:wcControls.PreviewTerminate.Foreground = $r['Brush.BtnDangerFg']
+        $script:wcControls.PreviewPurge.Background = $r['Brush.BtnDangerBg']; $script:wcControls.PreviewPurge.Foreground = $r['Brush.BtnDangerFg']
+        $script:wcControls.HistDeleteBtn.Background = $r['Brush.BtnDangerBg']; $script:wcControls.HistDeleteBtn.Foreground = $r['Brush.BtnDangerFg']
+        $script:wcControls.SaveSettingsBtn.Background = $r['Brush.BtnCollectBg']; $script:wcControls.SaveSettingsBtn.Foreground = $r['Brush.BtnCollectFg']
+        $script:wcControls.HistBackupBtn.Background = $r['Brush.BtnExportBg']; $script:wcControls.HistBackupBtn.Foreground = $r['Brush.BtnExportFg']
+    }
+
+    $script:wcApplyPreferencesLive = {
+        $p = $script:wcState.Prefs
+        $tokens = Get-WinCareThemeTokens -ThemePreference $p.appearance.theme -FontSize $p.appearance.fontSize -Density $p.appearance.density
+        Apply-WinCareThemeToWindow -Window $script:wcWindow -Tokens $tokens
+        & $script:wcApplySemanticButtonColors
+        $script:wcControls.SetTheme.SelectedItem = [string]$p.appearance.theme
+        $script:wcControls.SetFontSize.SelectedItem = [string]$p.appearance.fontSize
+        $script:wcControls.SetDensity.SelectedItem = [string]$p.appearance.density
+        $script:wcControls.SetStartupPage.SelectedItem = [string]$p.general.startupPage
+        $script:wcControls.SetTimeFormat.SelectedItem = [string]$p.general.timeFormat
+        $script:wcControls.SetHealthProfile.SelectedItem = [string]$p.diagnostics.defaultHealthProfile
+        $script:wcControls.SetExportFormat.SelectedItem = [string]$p.reports.defaultExportFormat
+        $script:wcControls.SetRetentionDays.Text = [string]$p.dataStorage.retentionDays
+        $script:wcControls.SetAutoSaveHistory.IsChecked = [bool]$p.dataStorage.autoSaveHistory
+        $script:wcControls.SetReuseProof.IsChecked = [bool]$p.performance.reuseSessionEngineProof
+        $script:wcControls.SetOpenFavorites.IsChecked = [bool]$p.favorites.openFavoritesOnStart
+        $script:wcControls.SetShareSafe.IsChecked = [bool]$p.reports.shareSafeMasking
+        $script:wcControls.ThemeQuickToggle.Content = "Theme: $($tokens.ResolvedTheme)"
+    }
+
+    $script:wcRebuildNavigation = {
+        param([string]$SelectFeatureId = '')
+        $query = if ($script:wcControls.NavSearch.Text) { $script:wcControls.NavSearch.Text.Trim() } else { '' }
+        $favIds = @($script:wcState.Prefs.favorites.pinnedFeatures)
+        $visible = @($script:wcCatalog.Items | Where-Object { -not $_.ContainsKey('AutomationOnly') })
+        $entries = [Collections.Generic.List[object]]::new()
+
+        if ($script:wcState.Prefs.navigation.showFavoritesAtTop -and -not $query) {
+            foreach ($fid in $favIds) {
+                $match = $visible | Where-Object { $_.Id -ceq $fid } | Select-Object -First 1
+                if ($match) {
+                    $entries.Add([pscustomobject]@{ Id=$match.Id; Name=$match.Name; DisplayTitle="$($script:wcGlyphStarFilled) $($match.Name)"; Group="$($script:wcGlyphStarFilled) Favorites"; Feature=$match })
+                }
             }
         }
-        if ($row.Kind -eq 'Recommendation' -and $raw.PSObject.Properties['canPreview'] -and $raw.canPreview -and
-            $raw.PSObject.Properties['remediationId'] -and $raw.remediationId -match '^LSDR\.REM\.[A-Za-z]+$') {
-            $target=if ($raw.remediationId -ceq 'LSDR.REM.RestartAllowedService' -and $raw.PSObject.Properties['target']) {[string]$raw.target} else {''}
-            return [pscustomobject]@{Id=$raw.remediationId;Target=$target}
+        foreach ($item in $visible) {
+            $grp = Get-WinCareNavigationGroupName -FeatureId $item.Id
+            if ($query -and ($item.Name -notlike "*$query*" -and $item.Description -notlike "*$query*" -and $grp -notlike "*$query*")) { continue }
+            $star = if ($item.Id -in $favIds) { "$($script:wcGlyphStarFilled) " } else { '' }
+            $entries.Add([pscustomobject]@{ Id=$item.Id; Name=$item.Name; DisplayTitle="$star$($item.Name)"; Group=$grp; Feature=$item })
         }
-    }.GetNewClosure()
-    $view.Results.Add_SelectionChanged({
-        $row=$view.Results.SelectedItem
-        if ($row) { $view.Evidence.Text=($row.Raw | ConvertTo-Json -Depth 20) } else { $view.Evidence.Clear() }
-        $saved=$row -and $row.Kind -eq 'Saved run'
-        $baseline=$row -and $row.Kind -eq 'Baseline'
-        $selection=$row -and $dispatcher.Page -eq 'diagnostic-catalog' -and $row.Kind -in @('Diagnostic','Scenario')
-        $current=$row -and $dispatcher.Page -in @('inventory','search','projects','port') -and $row.PSObject.Properties['Id'] -and
-            $row.Id -match '^[\w.:/-]{1,128}$' -and $row.Kind -in @('Process','Task','Service','Startup','TCP','UDP','DNS','DoH','Application')
-        $view.UseSelection.Visibility=if ($selection) {'Visible'} else {'Collapsed'}
-        $view.UseBefore.Visibility=if ($saved -or $baseline) {'Visible'} else {'Collapsed'}
-        $view.OpenRun.Visibility=$view.UseAfter.Visibility=$view.SaveBaseline.Visibility=if ($saved) {'Visible'} else {'Collapsed'}
-        $view.InspectCurrent.Visibility=if ($current) {'Visible'} else {'Collapsed'}
-        $action=& $getAction $row
-        $view.PreviewAction.Visibility=if ($action) {'Visible'} else {'Collapsed'}
-        $view.ServiceOperation.Visibility=if ($action -and $action.Id -eq 'WinCare.Service.Manage') {'Visible'} else {'Collapsed'}
-        $view.PreviewTerminate.Visibility=if ($action -and $action.Id -eq 'WinCare.Process.Close') {'Visible'} else {'Collapsed'}
-        $view.PreviewPurge.Visibility=if ($row -and $row.Raw.PSObject.Properties['PurgeTarget'] -and $row.Raw.PurgeTarget) {'Visible'} else {'Collapsed'}
-        $view.PrepareApproval.Visibility=if ($row -and $dispatcher.Page -eq 'action-preview' -and
-            $row.Raw.PSObject.Properties['PlanId'] -and $row.Raw.PlanId) {'Visible'} else {'Collapsed'}
-    }.GetNewClosure())
-    $readOptions={
-        $values=@{}
-        foreach ($key in $dispatcher.Options.Keys) {
-            $control=$dispatcher.Options[$key]
-            $values[$key]=if ($control -is [Windows.Controls.ComboBox]) {[string]$control.SelectedItem} else {$control.Text}
+
+        $script:wcState.NavItems = $entries.ToArray()
+        $navView = [Windows.Data.ListCollectionView]::new($script:wcState.NavItems)
+        $navView.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('Group'))
+        $script:wcControls.Navigation.ItemsSource = $navView
+
+        if ($SelectFeatureId) {
+            $pick = $script:wcState.NavItems | Where-Object { $_.Id -ceq $SelectFeatureId } | Select-Object -First 1
+            if ($pick) { $script:wcControls.Navigation.SelectedItem = $pick }
         }
-        return $values
-    }.GetNewClosure()
-    $view.Navigation.Add_SelectionChanged({
-        $item=$view.Navigation.SelectedItem
-        if (-not $item) { return }
-        if ($dispatcher.Page) {
-            $otherValue=if ($dispatcher.Page -eq 'action-apply') {''} else {$view.Other.Text}
-            $dispatcher.Inputs[$dispatcher.Page]=@{Input=$view.Input.Text;Other=$otherValue;Options=(&$readOptions)}
+        elseif ($script:wcState.NavItems.Count -gt 0 -and $null -eq $script:wcControls.Navigation.SelectedItem) {
+            $script:wcControls.Navigation.SelectedIndex = 0
         }
-        $dispatcher.Page=$item.Id
-        $dispatcher.ConfirmationId=$null
-        $remembered=$dispatcher.Inputs[$item.Id]
-        $view.Heading.Text=$item.Name
-        $view.Description.Text=$item.Description
-        $view.ApprovalHint.Text=''
-        $view.ApprovalHint.Visibility='Collapsed'
-        $view.Input.Text=if ($remembered) {$remembered.Input} else {''}
-        $view.Other.Text=if ($remembered) {$remembered.Other} else {''}
-        $view.InputLabel.Text=switch ($item.Input) {
-            'Root' {'Local folder path'} 'OptionalRoot' {'Local project root (optional)'} 'Csv' {'Local SRUM CSV file'}
-            'Pair' {'Before snapshot JSON path'} 'Json' {'Inspector JSON report path'} 'Script' {'Local text script path'} 'Folder' {'Existing local export folder'} 'Port' {'Local port number'}
-            'Record' {'Inspector record identifier'} 'OptionalModules' {'Custom module IDs (comma-separated)'} 'Scenario' {'Symptom ID'}
-            'Run' {'Run ID'} 'Baseline' {'Run ID'} 'RunPair' {'Before run ID or baseline name'} 'Query' {'Search phrase'} default {''}
-            'ActionPair' {if ($item.Id -eq 'action-preview') {'Action ID'} else {'Review ID'}}
+    }
+
+    $script:wcUpdateCards = {
+        param([object[]]$Rows, [object]$Response, [string]$FeatureId)
+        $cards = Get-WinCareDashboardSummaryCards -Rows $Rows -Response $Response -FeatureId $FeatureId
+        $script:wcControls.Card0Label.Text = $cards[0].Label; $script:wcControls.Card0Value.Text = $cards[0].Value; $script:wcControls.Card0Sub.Text = $cards[0].Subtext
+        $script:wcControls.Card1Label.Text = $cards[1].Label; $script:wcControls.Card1Value.Text = $cards[1].Value; $script:wcControls.Card1Sub.Text = $cards[1].Subtext
+        $script:wcControls.Card2Label.Text = $cards[2].Label; $script:wcControls.Card2Value.Text = $cards[2].Value; $script:wcControls.Card2Sub.Text = $cards[2].Subtext
+        $script:wcControls.Card3Label.Text = $cards[3].Label; $script:wcControls.Card3Value.Text = $cards[3].Value; $script:wcControls.Card3Sub.Text = $cards[3].Subtext
+    }
+
+    $script:wcApplyColumnsForFeature = {
+        param([string]$FeatureId)
+        $cols = Get-WinCareColumnProfile -FeatureId $FeatureId
+        $script:wcControls.Results.Columns.Clear()
+        $wConv = [Windows.Controls.DataGridLengthConverter]::new()
+        foreach ($c in $cols) {
+            $col = [Windows.Controls.DataGridTextColumn]::new()
+            $col.Header = $c.Header
+            $col.Binding = [Windows.Data.Binding]::new($c.Binding)
+            $col.Width = $wConv.ConvertFromString($c.Width)
+            $col.MinWidth = 100
+            $script:wcControls.Results.Columns.Add($col)
         }
-        $view.OtherLabel.Text=switch ($item.Input) {
-            'Pair' {'After snapshot JSON path'} 'Baseline' {'Baseline name'} 'RunPair' {'After run ID'}
-            'ActionPair' {if ($item.Id -eq 'action-preview') {'Exact target'} else {'Approval phrase'}}
+    }
+
+    $script:wcRenderEvidence = {
+        $sel = $script:wcControls.Results.SelectedItem
+        if ($null -eq $sel) {
+            $script:wcControls.Evidence.Text = 'Select a row above to inspect structured evidence, provenance, and coverage.'
+            return
+        }
+        if ($script:wcState.RawEvidence) {
+            $script:wcControls.Evidence.Text = ($sel.Raw | ConvertTo-Json -Depth 12)
+        }
+        else {
+            $script:wcControls.Evidence.Text = Format-WinCareStructuredEvidence -Row $sel -TimeFormat $script:wcState.Prefs.general.timeFormat
+        }
+    }
+
+    $script:wcSelectFeature = {
+        param([string]$Id,[string]$InputValue,[string]$OtherValue,[hashtable]$OptionValues=@{})
+        $target = $script:wcState.NavItems | Where-Object { $_.Id -ceq $Id } | Select-Object -First 1
+        if (-not $target) {
+            $script:wcControls.NavSearch.Text = ''
+            & $script:wcRebuildNavigation $Id
+            $target = $script:wcState.NavItems | Where-Object { $_.Id -ceq $Id } | Select-Object -First 1
+        }
+        if ($target) {
+            $script:wcControls.Navigation.SelectedItem = $target
+            $script:wcControls.Navigation.ScrollIntoView($target)
+        }
+        if ($PSBoundParameters.ContainsKey('InputValue')) { $script:wcControls.Input.Text = $InputValue }
+        if ($PSBoundParameters.ContainsKey('OtherValue')) { $script:wcControls.Other.Text = $OtherValue }
+        foreach ($key in $OptionValues.Keys) {
+            if ($script:wcState.Options.ContainsKey($key)) {
+                $control = $script:wcState.Options[$key].Control
+                if ($control -is [Windows.Controls.ComboBox]) { $control.SelectedItem = $OptionValues[$key] } else { $control.Text = $OptionValues[$key] }
+            }
+        }
+    }
+
+    $script:wcUpdatePinLabel = {
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if ($nav -and ($nav.Id -in @($script:wcState.Prefs.favorites.pinnedFeatures))) {
+            $script:wcControls.PinFavorite.Content = "$($script:wcGlyphStarFilled) Pinned"
+        }
+        else {
+            $script:wcControls.PinFavorite.Content = "$($script:wcGlyphStarOpen) Pin"
+        }
+    }
+
+    $script:wcUpdateRowActions = {
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $feature = if ($nav) { $nav.Feature } else { $null }
+        $selected = $script:wcControls.Results.SelectedItem
+        $busy = $null -ne $script:wcState.Operation
+        foreach ($btn in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) {
+            $script:wcControls[$btn].Visibility = [Windows.Visibility]::Collapsed
+        }
+        if ($null -eq $feature -or $null -eq $selected -or $busy) { return }
+        if ($feature.Id -eq 'diagnostic-catalog' -and $selected.Kind -in @('Diagnostic','Scenario')) { $script:wcControls.UseSelection.Visibility = [Windows.Visibility]::Visible }
+        if ($feature.Id -eq 'runs' -and $selected.Kind -eq 'Saved run') {
+            $script:wcControls.OpenRun.Visibility = [Windows.Visibility]::Visible
+            $script:wcControls.SaveBaseline.Visibility = [Windows.Visibility]::Visible
+        }
+        if ($feature.Id -eq 'runs' -and $selected.Kind -in @('Saved run','Baseline')) {
+            $script:wcControls.UseBefore.Visibility = [Windows.Visibility]::Visible
+            $script:wcControls.UseAfter.Visibility = [Windows.Visibility]::Visible
+        }
+        if ($feature.Id -in @('inventory','search','port','projects') -and $selected.Id -and $selected.Kind -notin @('Scope','Coverage','Error','Finding','Metric','Evidence')) {
+            $script:wcControls.InspectCurrent.Visibility = [Windows.Visibility]::Visible
+        }
+        $raw = $selected.Raw
+        $isHistoricalRow = ($selected.PSObject.Properties['IsHistorical'] -and $selected.IsHistorical)
+        # Historical rows NEVER expose live state-changing action buttons directly!
+        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['ActionId'] -and $raw.ActionId) {
+            if ($raw.ActionId -eq 'WinCare.Service.Manage') {
+                $script:wcControls.ServiceOperation.Visibility = [Windows.Visibility]::Visible
+                $script:wcControls.ServiceOperation.IsEnabled = $script:wcIsElevated
+            }
+            $script:wcControls.PreviewAction.Visibility = [Windows.Visibility]::Visible
+            $script:wcControls.PreviewAction.IsEnabled = ($raw.ActionId -ne 'WinCare.Service.Manage' -or $script:wcIsElevated)
+        }
+        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['TerminateId'] -and $raw.TerminateId) {
+            $script:wcControls.PreviewTerminate.Visibility = [Windows.Visibility]::Visible
+        }
+        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['PurgeTarget'] -and $raw.PurgeTarget) {
+            $script:wcControls.PreviewPurge.Visibility = [Windows.Visibility]::Visible
+        }
+        if ($feature.Id -eq 'action-preview' -and $raw -and $raw.PSObject.Properties['PlanId'] -and $raw.PlanId) {
+            $script:wcControls.PrepareApproval.Visibility = [Windows.Visibility]::Visible
+        }
+    }
+
+    $script:wcApplyFilter = {
+        $kind = [string]$script:wcControls.Kinds.SelectedItem
+        $query = $script:wcControls.Filter.Text.Trim()
+        $shown = @($script:wcState.Rows | Where-Object {
+            $null -ne $_ -and
+            (-not $kind -or $kind -eq 'All kinds' -or $_.Kind -eq $kind) -and
+            (-not $query -or ($_.Kind -like "*$query*" -or $_.Name -like "*$query*" -or $_.Source -like "*$query*" -or $_.State -like "*$query*" -or $_.Detail -like "*$query*"))
+        })
+        $script:wcControls.Results.ItemsSource = $shown
+        $script:wcControls.Evidence.Text = if (@($shown).Count -gt 0) { 'Select a row above to inspect structured evidence, provenance, and coverage.' } else { '' }
+        & $script:wcUpdateRowActions
+    }
+
+    $script:wcShowRows = {
+        param([object]$Response,[string]$Message)
+        $script:wcState.Rows = @(if ($null -ne $Response) { ConvertTo-WinCareRows -Response $Response | Where-Object { $null -ne $_ } })
+        $canExport = $null -ne $Response -and $Response.status -in @('Completed','Partial') -and $null -ne $Response.result -and
+            $Response.feature -notin @('action-preview','action-apply','cleanup-review','temporary-files','settings','favorites') -and
+            (-not $Response.result.PSObject.Properties['privateEvidence'] -or -not $Response.result.privateEvidence)
+        $script:wcState.Export = if ($canExport) { $Response } else { $null }
+        $script:wcControls.Export.IsEnabled = $canExport -and $null -eq $script:wcState.Operation
+        $script:wcControls.Kinds.Items.Clear()
+        $null = $script:wcControls.Kinds.Items.Add('All kinds')
+        if (@($script:wcState.Rows).Count -gt 0) {
+            foreach ($kind in @($script:wcState.Rows | ForEach-Object { $_.Kind } | Where-Object { $_ } | Sort-Object -Unique)) { $null = $script:wcControls.Kinds.Items.Add($kind) }
+        }
+        $script:wcControls.Kinds.SelectedIndex = 0
+        & $script:wcApplyFilter
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $fid = if ($nav) { $nav.Id } else { '' }
+        & $script:wcUpdateCards $script:wcState.Rows $Response $fid
+        $hasHistorical = ($fid -eq 'history-data') -or (@($script:wcState.Rows).Count -gt 0 -and @($script:wcState.Rows | Where-Object { $null -ne $_ -and $_.PSObject.Properties['IsHistorical'] -and $_.IsHistorical }).Count -gt 0)
+        if ($hasHistorical) {
+            $script:wcControls.HistoricalBanner.Visibility = [Windows.Visibility]::Visible
+            $script:wcControls.HistoricalBannerText.Text = "Historical snapshot view $($script:wcGlyphEmDash) displaying saved read-only evidence from the shared SQLite database. Live mutations require fresh target collection."
+        }
+        else {
+            $script:wcControls.HistoricalBanner.Visibility = [Windows.Visibility]::Collapsed
+        }
+        $script:wcControls.Status.Text = $Message
+    }
+
+    $script:wcSetBusy = {
+        param([bool]$Running)
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $isApply = $Running -and $nav -and $nav.Id -eq 'action-apply'
+        $script:wcControls.Busy.Visibility = if ($Running) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.Collect.IsEnabled = -not $Running
+        $script:wcControls.Cancel.IsEnabled = $Running -and -not $isApply
+        $script:wcControls.Navigation.IsEnabled = -not $Running
+        $script:wcControls.Input.IsEnabled = -not $Running
+        $script:wcControls.Other.IsEnabled = -not $Running
+        $script:wcControls.Browse.IsEnabled = -not $Running
+        $script:wcControls.BrowseOther.IsEnabled = -not $Running
+        $script:wcControls.Export.IsEnabled = (-not $Running) -and ($null -ne $script:wcState.Export)
+        foreach ($entry in $script:wcState.Options.Values) { $entry.Control.IsEnabled = -not $Running }
+        & $script:wcUpdateRowActions
+    }
+
+    $script:wcShowFeature = {
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if (-not $nav) { return }
+        $feature = $nav.Feature
+        $script:wcControls.Heading.Text = $feature.Name
+        $script:wcControls.Description.Text = $feature.Description
+        & $script:wcApplyColumnsForFeature $feature.Id
+        & $script:wcUpdatePinLabel
+
+        $script:wcControls.SettingsPanel.Visibility = if ($feature.Id -eq 'settings') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.HistoryBar.Visibility = if ($feature.Id -eq 'history-data') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.FavoritesBar.Visibility = if ($feature.Id -eq 'favorites') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+
+        # Proactive privilege banner before user attempts elevated actions
+        if ($feature.Id -eq 'windows-services' -and $script:wcState.Prefs.securityReadiness.showPrivilegeBanners) {
+            $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Visible
+            $script:wcControls.PrivilegeBannerText.Text = if ($script:wcIsElevated) {
+                'Elevated session detected: eligible standalone Local Service changes can be previewed and applied.'
+            } else {
+                'Standard user session: Windows services are read-only here. Start WinCare as Administrator to preview or apply service state changes.'
+            }
+        }
+        else {
+            $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Collapsed
+        }
+
+        $script:wcControls.Collect.Content = switch ($feature.Id) {
+            'action-apply' { "$($script:wcGlyphBolt) Confirm & apply" }
+            'history-data' { "$($script:wcGlyphPlay) Load / Run" }
+            'dashboard'    { "$($script:wcGlyphPlay) Refresh overview" }
+            default        { "$($script:wcGlyphPlay) _Collect" }
+        }
+        $script:wcControls.ApprovalHint.Visibility = [Windows.Visibility]::Collapsed
+        $script:wcControls.ApprovalHint.Text = ''
+
+        $hasInput = $feature.Input -notin @('None','SettingsAction')
+        $hasOther = $feature.Input -in @('Pair','Baseline','RunPair','ActionPair','HistoryQuery')
+        $canBrowse = $feature.Input -in @('Root','OptionalRoot','Csv','Json','Script','Pair','HistoryQuery')
+        $script:wcControls.InputLabel.Visibility = if ($hasInput) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.Input.Visibility = $script:wcControls.InputLabel.Visibility
+        $script:wcControls.Browse.Visibility = if ($canBrowse) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.OtherInputPanel.Visibility = if ($hasOther) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.OtherLabel.Visibility = $script:wcControls.OtherInputPanel.Visibility
+        $script:wcControls.Other.Visibility = $script:wcControls.OtherInputPanel.Visibility
+        $script:wcControls.BrowseOther.Visibility = if ($feature.Input -eq 'Pair') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.InputLabel.Text = switch ($feature.Input) {
+            'Root' {'Workspace folder'} 'OptionalRoot' {'Project root (optional)'} 'Csv' {'SRUM CSV file'}
+            'Json' {'Inspector JSON report'} 'Script' {'Local script file'} 'Pair' {'Before JSON snapshot'}
+            'Port' {'Local port (1-65535)'} 'Record' {'Current record ID'} 'Query' {'Search text'}
+            'OptionalModules' {'Custom diagnostic module IDs (comma-separated)'} 'Scenario' {'Symptom scenario ID'}
+            'Run' {'Saved run ID'} 'Baseline' {'Saved run ID'} 'RunPair' {'Before run ID or baseline name'}
+            'ActionPair' {if ($feature.Id -eq 'action-apply') {'Review plan ID'} else {'Action identifier'}}
+            'HistoryQuery' {'Run ID / Backup file / Legacy folder (for Open, Pin, Backup, Restore, Import)'}
             default {''}
         }
-        $view.InputLabel.Visibility=$view.Input.Visibility=if ($item.Input -eq 'None') { 'Collapsed' } else { 'Visible' }
-        $view.OtherLabel.Visibility=$view.Other.Visibility=if ($view.OtherLabel.Text) {'Visible'} else {'Collapsed'}
-        [Windows.Automation.AutomationProperties]::SetName($view.Input,$view.InputLabel.Text)
-        [Windows.Automation.AutomationProperties]::SetName($view.Other,$view.OtherLabel.Text)
-        $view.Browse.Visibility=if ($item.Input -in @('Root','OptionalRoot','Csv','Json','Script','Pair','Folder')) {'Visible'} else {'Collapsed'}
-        $view.BrowseOther.Visibility=if ($item.Input -eq 'Pair') {'Visible'} else {'Collapsed'}
-        $view.OptionsPanel.Children.Clear()
-        $dispatcher.Options=@{}
-        if ($catalog.Settings.ContainsKey($item.Route)) {
-            foreach ($setting in $catalog.Settings[$item.Route]) {
-                $group=[Windows.Controls.StackPanel]::new()
-                $group.Margin='0,0,10,3'
-                $label=[Windows.Controls.TextBlock]::new()
-                $label.Text=$setting.Label
-                $null=$group.Children.Add($label)
-                $value=if ($remembered -and $remembered.Options.ContainsKey($setting.Key)) {$remembered.Options[$setting.Key]} else {$setting.Default}
+        $script:wcControls.OtherLabel.Text = switch ($feature.Input) {
+            'Pair' {'After JSON snapshot'} 'Baseline' {'Baseline name (letters, numbers, _, -)'}
+            'RunPair' {'After run ID'}
+            'ActionPair' {if ($feature.Id -eq 'action-apply') {'Approval phrase'} else {'Exact target'}}
+            'HistoryQuery' {'Second Run ID (for Compare) or Baseline Name'}
+            default {''}
+        }
+        $script:wcControls.Input.Text = ''; $script:wcControls.Other.Text = ''; $script:wcControls.Filter.Text = ''
+        $script:wcControls.OptionsPanel.Children.Clear(); $script:wcState.Options = @{}; $script:wcWindow.Tag.Options = @{}
+        if ($script:wcCatalog.Settings.ContainsKey($feature.Route)) {
+            foreach ($setting in $script:wcCatalog.Settings[$feature.Route]) {
+                $panel = [Windows.Controls.StackPanel]::new(); $panel.Margin = [Windows.Thickness]::new(0,0,10,3)
+                $label = [Windows.Controls.TextBlock]::new(); $label.Text = $setting.Label; $label.FontSize = 11
+                $label.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Brush.TextSecondary')
+                $null = $panel.Children.Add($label)
                 if ($setting.ContainsKey('Choices')) {
-                    $control=[Windows.Controls.ComboBox]::new()
-                    $control.ItemsSource=$setting.Choices
-                    $control.SelectedItem=$value
-                } else {
-                    $control=[Windows.Controls.TextBox]::new()
-                    $control.MinWidth=if ($setting.ContainsKey('Utc')) {150} else {90}
-                    $control.Text=$value
-                    if ($setting.ContainsKey('Utc')) { $control.ToolTip='Example: 2026-01-31T08:30Z' }
+                    $control = [Windows.Controls.ComboBox]::new(); $control.Width = 122
+                    foreach ($choice in $setting.Choices) { $null = $control.Items.Add($choice) }
+                    $defaultVal = $setting.Default
+                    if ($feature.Route -eq 'Diagnostics' -and $setting.Key -eq 'Profile') { $defaultVal = [string]$script:wcState.Prefs.diagnostics.defaultHealthProfile }
+                    $control.SelectedItem = $defaultVal
                 }
-                $control.Name='Setting'+$setting.Key
-                [Windows.Automation.AutomationProperties]::SetName($control,$setting.Label)
-                $dispatcher.Options[$setting.Key]=$control
-                $null=$group.Children.Add($control)
-                $null=$view.OptionsPanel.Children.Add($group)
+                else {
+                    $control = [Windows.Controls.TextBox]::new(); $control.Width = if ($setting.ContainsKey('Utc')) {142} else {102}; $control.Text = $setting.Default
+                }
+                $null = $panel.Children.Add($control)
+                $null = $script:wcControls.OptionsPanel.Children.Add($panel)
+                $script:wcState.Options[$setting.Key] = [pscustomobject]@{Control=$control;Definition=$setting}
+                $script:wcWindow.Tag.Options[$setting.Key] = $control
             }
         }
-        $view.Filter.Clear()
-        $view.Kinds.SelectedItem='All kinds'
-        $view.Evidence.Clear()
-        if ($dispatcher.Cache.Contains($item.Id)) { & $display $dispatcher.Cache[$item.Id] }
+        if ($script:wcState.Cache.ContainsKey($feature.Id)) {
+            $cached = $script:wcState.Cache[$feature.Id]
+            & $script:wcShowRows $cached "Cached view: $($cached.status) in $($cached.elapsedMs) ms. Click Collect to refresh."
+        }
         else {
-            $view.Results.ItemsSource=$null
-            $dispatcher.Collection=$null
-            $dispatcher.Last=$null
-            $view.ReportPanel.IsEnabled=$false
-            $view.Kinds.ItemsSource=@('All kinds')
-            $view.Kinds.SelectedIndex=0
-            $view.Collect.Content=switch ($item.Id) {
-                'baseline' {'_Save'} 'action-preview' {'_Preview'} 'action-apply' {'_Apply'}
-                {$_ -in @('run','open-snapshot')} {'_Open'} default {'_Collect'}
-            }
-            $view.Status.Text=''
+            $hint = if ($feature.Id -eq 'favorites') { 'Pinned features open without automatically collecting data. Click Refresh or select a favorite.' }
+                elseif ($feature.Id -eq 'settings') { 'Adjust preferences above and click Save settings to apply live.' }
+                else { 'Ready. Choose Collect to run this view.' }
+            & $script:wcShowRows $null $hint
         }
-    }.GetNewClosure())
-    $begin={
-        param([object]$ExportResponse)
-        if ($dispatcher.Active -or -not $dispatcher.Page) { return }
-        try {
-            if ($ExportResponse) {
-                $dispatcher.Active=& $start -Feature $dispatcher.Page -EngineRoot $EngineRoot -InputValue $view.ExportFolder.Text -ExportResponse $ExportResponse
-            } else {
-                $approval=$view.Other.Text
-                if ($dispatcher.Page -eq 'action-apply' -and $dispatcher.ConfirmationId -and $dispatcher.ConfirmationId -ceq $view.Input.Text) {
-                    $approval="CONFIRM $($dispatcher.ConfirmationId)"
-                }
-                $dispatcher.Active=& $start -Feature $dispatcher.Page -EngineRoot $EngineRoot -InputValue $view.Input.Text -OtherInput $approval -Options (&$readOptions)
-            }
-            $dispatcher.Exporting=$null -ne $ExportResponse
-            $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$false
-            $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$view.ReportPanel.IsEnabled=$false
-            foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) { $view[$key].IsEnabled=$false }
-            $view.Cancel.IsEnabled=$dispatcher.Page -ne 'action-apply'
-            if ($dispatcher.Page -eq 'action-apply') {
-                $dispatcher.ConfirmationId=$null
-                $view.Other.Clear()
-                $view.InputLabel.Visibility=$view.Input.Visibility=$view.OtherLabel.Visibility=$view.Other.Visibility='Visible'
-                $view.ApprovalHint.Visibility='Collapsed'
-            }
-            $view.Busy.Visibility='Visible'
-            $view.Status.Text=if ($ExportResponse) {'Exporting evidence...'} elseif ($dispatcher.Page -eq 'action-apply') {'Applying and verifying the reviewed action...'} else {'Collecting evidence...'}
-            $timer.Start()
-        } catch { $view.Status.Text='The request could not start.' }
-    }.GetNewClosure()
-    $view.Collect.Add_Click({ & $begin }.GetNewClosure())
-    $view.Export.Add_Click({ & $begin $dispatcher.Last }.GetNewClosure())
-    $pickFolder={
-        param($control)
-        Add-Type -AssemblyName System.Windows.Forms
-        $picker=[System.Windows.Forms.FolderBrowserDialog]::new()
-        try {
-            $picker.ShowNewFolderButton=$false
-            if ($picker.ShowDialog() -eq 'OK') { $control.Text=$picker.SelectedPath }
-        } finally { $picker.Dispose() }
-    }.GetNewClosure()
-    $pickFile={
-        param($control,[string]$filter)
-        $picker=[Microsoft.Win32.OpenFileDialog]::new()
-        $picker.CheckFileExists=$true
-        $picker.Filter=$filter
-        if ($picker.ShowDialog($window)) { $control.Text=$picker.FileName }
-    }.GetNewClosure()
-    $view.Browse.Add_Click({
-        switch ($view.Navigation.SelectedItem.Input) {
-            'Csv' {& $pickFile $view.Input 'CSV files (*.csv)|*.csv'}
-            {$_ -in @('Json','Pair')} {& $pickFile $view.Input 'JSON files (*.json)|*.json'}
-            'Script' {& $pickFile $view.Input 'Script files|*.ps1;*.psm1;*.psd1;*.cmd;*.bat;*.vbs;*.js'}
-            default {& $pickFolder $view.Input}
-        }
-    }.GetNewClosure())
-    $view.BrowseOther.Add_Click({ & $pickFile $view.Other 'JSON files (*.json)|*.json' }.GetNewClosure())
-    $view.BrowseExport.Add_Click({ & $pickFolder $view.ExportFolder }.GetNewClosure())
-    $navigate={
-        param($target)
-        $view.Navigation.SelectedItem=$view.Navigation.Items | Where-Object Id -CEQ $target | Select-Object -First 1
-        $view.Navigation.ScrollIntoView($view.Navigation.SelectedItem)
-    }.GetNewClosure()
-    $view.UseSelection.Add_Click({
-        $row=$view.Results.SelectedItem
-        if ($row.Kind -eq 'Scenario') {
-            & $navigate scenario
-            $view.Input.Text=$row.Id
-        } else {
-            $ids=@($view.Results.SelectedItems | Where-Object Kind -eq Diagnostic | ForEach-Object Id)
-            & $navigate diagnostics
-            $dispatcher.Options.Profile.SelectedItem='Custom'
-            $view.Input.Text=$ids -join ','
-        }
-    }.GetNewClosure())
-    $view.InspectCurrent.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate record; $view.Input.Text=$id }.GetNewClosure())
-    $view.OpenRun.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate run; $view.Input.Text=$id; & $begin }.GetNewClosure())
-    $view.SaveBaseline.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate baseline; $view.Input.Text=$id }.GetNewClosure())
-    $view.UseBefore.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate compare-runs; $view.Input.Text=$id }.GetNewClosure())
-    $view.UseAfter.Add_Click({ $id=$view.Results.SelectedItem.Id; & $navigate compare-runs; $view.Other.Text=$id }.GetNewClosure())
-    $openPreview={
-        param([switch]$Terminate)
-        $action=& $getAction $view.Results.SelectedItem
-        if (-not $action) { return }
-        $id=if ($Terminate) {'WinCare.Process.Terminate'} else {$action.Id}
-        $target=if($id -eq 'WinCare.Service.Manage'){"$($action.Target)|$($view.ServiceOperation.SelectedItem)"}else{$action.Target}
-        & $navigate action-preview
-        $view.Input.Text=$id
-        $view.Other.Text=$target
-        if ($id -ne 'LSDR.REM.RestartAllowedService' -or $action.Target) { & $begin }
-    }.GetNewClosure()
-    $view.PreviewAction.Add_Click({ & $openPreview }.GetNewClosure())
-    $view.PreviewTerminate.Add_Click({ & $openPreview -Terminate }.GetNewClosure())
-    $view.PreviewPurge.Add_Click({
-        $target=$view.Results.SelectedItem.Raw.PurgeTarget
-        & $navigate action-preview
-        $view.Input.Text='WinCare.Cache.Purge'
-        $view.Other.Text=$target
-        & $begin
-    }.GetNewClosure())
-    $view.PrepareApproval.Add_Click({
-        $plan=$view.Results.SelectedItem.Raw
-        if (-not $plan.PlanId) { return }
-        & $navigate action-apply
-        $view.Input.Text=$plan.PlanId
-        $view.Other.Clear()
-        $effect=$plan.Name + '. ' + $plan.Detail
-        if ($plan.ConfirmWithButton) {
-            $dispatcher.ConfirmationId=$plan.PlanId
-            $view.InputLabel.Visibility=$view.Input.Visibility=$view.OtherLabel.Visibility=$view.Other.Visibility='Collapsed'
-            $view.Collect.Content='Confirm and _apply'
-            $target=if($plan.Target.PSObject.Properties['RegistryValue']) {
-                "$($plan.Target.Name); $($plan.Target.RegistryValue) from $($plan.Target.CurrentValue) to $($plan.Target.ProposedValue)."
-            } else { $plan.Target.Path }
-            $view.ApprovalHint.Text="$effect Target: $target"
-        } else {
-            $target=if ($plan.Target.PSObject.Properties['CustodyPath']) {
-                " Target: $($plan.Target.CustodyPath)"
-            } elseif ($plan.ActionId -like 'WinCare.Process.*') {
-                " Target: $($plan.Target.Name) (PID $($plan.Target.ProcessId))."
-            } elseif ($plan.ActionId -like 'WinCare.Task.*') {
-                " Target: $($plan.Target.Path); enabled from $($plan.Target.Enabled) to $($plan.Target.ProposedEnabled)."
-            } elseif ($plan.ActionId -like 'WinCare.Startup.*') {
-                " Target: $($plan.Target.Name) in current-user Run."
-            } elseif ($plan.ActionId -eq 'WinCare.Temp.Clean') {
-                " Target: $($plan.Target.Path)"
-            } elseif ($plan.ActionId -eq 'WinCare.App.RemoveMsi') {
-                " Target: $($plan.Target.Name) $($plan.Target.Version) $($plan.Target.ProductCode)."
-            } elseif ($plan.ActionId -eq 'WinCare.App.RemoveAppx') {
-                " Target: $($plan.Target.FullName)."
-            } elseif ($plan.ActionId -in @('WinCare.Service.Manage','WinCare.Service.Restore')) {
-                " Target: $($plan.Target.Name). $($plan.Target.Operation): $($plan.Target.State)/$($plan.Target.StartupMode) to $($plan.Target.ProposedState)/$($plan.Target.ProposedMode)."
-            }
-            $view.ApprovalHint.Text="$effect$target Type $($plan.ApproveText)"
-            $null=$view.Other.Focus()
-        }
-        $view.ApprovalHint.Visibility='Visible'
-    }.GetNewClosure())
-    $view.Cancel.Add_Click({
-        if ($dispatcher.Active -and $dispatcher.Page -ne 'action-apply') {
-            & $stop -Operation $dispatcher.Active
-            $view.Cancel.IsEnabled=$false
-            $view.Status.Text='Cancelling collection...'
-        }
-    }.GetNewClosure())
-    $timer.Add_Tick({
-        $response=& $receive -Operation $dispatcher.Active
-        if ($null -eq $response) { return }
-        $timer.Stop()
-        $dispatcher.Active=$null
-        $view.Navigation.IsEnabled=$view.Collect.IsEnabled=$view.Input.IsEnabled=$view.Other.IsEnabled=$true
-        $view.Browse.IsEnabled=$view.BrowseOther.IsEnabled=$view.OptionsPanel.IsEnabled=$true
-        foreach ($key in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) { $view[$key].IsEnabled=$true }
-        $view.Cancel.IsEnabled=$false
-        $view.Busy.Visibility='Collapsed'
-        if ($dispatcher.Exporting) {
-            $dispatcher.Exporting=$false
-            $dispatcher.ExportResult=$response
-            $view.ReportPanel.IsEnabled=$true
-            $view.Status.Text=if ($response.status -eq 'Completed') {
-                'Exported: '+(@($response.result.PSObject.Properties | Where-Object Name -in @('Html','Json','Csv','Text') | ForEach-Object Value) -join ' | ')
-            } else { $response.status+' | '+$response.message }
-        } else {
-            if ($response.status -in @('Completed','Partial')) {
-                $dispatcher.Cache.Remove($response.feature)
-                $dispatcher.Cache[$response.feature]=$response
-                if ($dispatcher.Cache.Count -gt 5) { $dispatcher.Cache.Remove(@($dispatcher.Cache.Keys)[0]) }
-            }
-            & $display $response
-        }
-        if ($dispatcher.Closing) { $window.Close() }
-    }.GetNewClosure())
-    $window.Add_Closing({
-        param($sender,$event)
-        if ($dispatcher.Active) {
-            $event.Cancel=$true
-            $dispatcher.Closing=$true
-            if ($dispatcher.Page -ne 'action-apply') { & $stop -Operation $dispatcher.Active }
-        }
-    }.GetNewClosure())
-    $groups=[ordered]@{
-        'Dashboard and settings'=@('readiness','package')
-        'System health'=@('system','diagnostics','scenario','diagnostic-catalog')
-        'Processes and resources'=@('resources','inventory','record','search','watch','script-inspection')
-        'Startup and history'=@('startup-items','scheduled-tasks','history')
-        'Projects and development'=@('projects','project-packages')
-        'Network and data usage'=@('network','port','connections','srum')
-        'Applications'=@('applications')
-        'Storage and cleanup'=@('workspace','cleanup-review','temporary-files')
-        'Customization and privacy'=@('windows-settings','management')
-        'Maintenance and repair'=@('windows-services','maintenance','action-preview','action-apply')
-        'Reports and audit'=@('runs','run','baseline','compare-runs','open-snapshot','compare','action-history')
     }
-    $items=@(foreach ($group in $groups.Keys) {
-        foreach ($id in $groups[$group]) {
-            $item=$catalog.Items | Where-Object Id -CEQ $id | Select-Object -First 1
-            if ($item) { [pscustomobject]($item.Clone()+@{Group=$group}) }
+
+    $script:wcBegin = {
+        param([string]$Action='Collect',[string]$ExportFolder,[hashtable]$OverrideOptions=$null)
+        if ($null -ne $script:wcState.Operation) { return }
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if (-not $nav) { return }
+        $feature = $nav.Feature
+        $options = @{}
+        if ($null -ne $OverrideOptions) {
+            $options = $OverrideOptions
+        }
+        else {
+            foreach ($key in $script:wcState.Options.Keys) {
+                $control = $script:wcState.Options[$key].Control
+                $val = if ($control -is [Windows.Controls.ComboBox]) { [string]$control.SelectedItem } else { $control.Text.Trim() }
+                if ($val -ne '') { $options[$key] = $val }
+            }
+        }
+        try {
+            $script:wcState.Action = $Action
+            if ($Action -eq 'Export') {
+                $script:wcState.Operation = Start-WinCareRequest -Feature $feature.Id -EngineRoot $script:wcEngineRoot -InputValue $ExportFolder -ExportResponse $script:wcState.Export
+            }
+            else {
+                $script:wcState.Operation = Start-WinCareRequest -Feature $feature.Id -EngineRoot $script:wcEngineRoot -InputValue $script:wcControls.Input.Text.Trim() -OtherInput $script:wcControls.Other.Text.Trim() -Options $options
+            }
+            $script:wcWindow.Tag.Active = $script:wcState.Operation
+            & $script:wcSetBusy $true
+            $script:wcControls.Status.Text = if ($Action -eq 'Export') { "Exporting $($feature.Name)..." } else { "Running $($feature.Name)..." }
+        }
+        catch {
+            $script:wcControls.Status.Text = "Could not start request: $($_.Exception.Message)"
+        }
+    }
+
+    $script:wcTimer = [Windows.Threading.DispatcherTimer]::new()
+    $script:wcTimer.Interval = [TimeSpan]::FromMilliseconds(80)
+    $script:wcTimer.Add_Tick({
+        if ($null -eq $script:wcState.Operation) { return }
+        $response = Receive-WinCareRequest -Operation $script:wcState.Operation
+        if ($null -eq $response) { return }
+        $action = $script:wcState.Action
+        $script:wcState.Operation = $null
+        $script:wcWindow.Tag.Active = $null
+        & $script:wcSetBusy $false
+        if ($action -eq 'Export') {
+            $script:wcState.ExportResult = $response
+            $script:wcWindow.Tag.ExportResult = $response
+            $script:wcControls.Status.Text = if ($response.status -eq 'Completed') { "Exported displayed evidence in $($response.elapsedMs) ms." } else { "Export $($response.status): $($response.message)" }
+            return
+        }
+        $script:wcState.Last = $response
+        $script:wcWindow.Tag.Last = $response
+        $cacheLimit = [Math]::Max(3, [int]$script:wcState.Prefs.performance.cachedResponseLimit)
+        if ($response.status -in @('Completed','Partial') -and $response.feature -notin @('action-preview','action-apply','action-history','history-data','settings')) {
+            $script:wcState.Cache[$response.feature] = $response
+            $null = $script:wcState.Order.Remove($response.feature)
+            $script:wcState.Order.Add($response.feature)
+            while ($script:wcState.Order.Count -gt $cacheLimit) {
+                $evict = $script:wcState.Order[0]; $script:wcState.Order.RemoveAt(0); $script:wcState.Cache.Remove($evict)
+            }
+        }
+        $msg = if ($response.message) { "$($response.status): $($response.message)" } else { "$($response.status) in $($response.elapsedMs) ms." }
+        & $script:wcShowRows $response $msg
+    })
+    $script:wcTimer.Start()
+
+    # Wire Events (avoiding $sender/$event automatic variable shadowing!)
+    $script:wcControls.Navigation.Add_SelectionChanged({ & $script:wcShowFeature })
+    $script:wcControls.NavSearch.Add_TextChanged({ & $script:wcRebuildNavigation })
+    $script:wcControls.Kinds.Add_SelectionChanged({ & $script:wcApplyFilter })
+    $script:wcControls.Filter.Add_TextChanged({ & $script:wcApplyFilter })
+    $script:wcControls.Results.Add_SelectionChanged({ & $script:wcRenderEvidence; & $script:wcUpdateRowActions })
+    $script:wcControls.Collect.Add_Click({ & $script:wcBegin 'Collect' })
+    $script:wcControls.Cancel.Add_Click({
+        if ($null -ne $script:wcState.Operation) {
+            Stop-WinCareRequest -Operation $script:wcState.Operation
+            $script:wcControls.Cancel.IsEnabled = $false
+            $script:wcControls.Status.Text = 'Cancelling request...'
         }
     })
-    $navigation=[Windows.Data.ListCollectionView]::new($items)
-    $navigation.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('Group'))
-    $view.Navigation.ItemsSource=$navigation
-    $view.Navigation.SelectedIndex=0
-    return $window
+    $script:wcControls.EvidenceModeBtn.Add_Click({
+        $script:wcState.RawEvidence = -not $script:wcState.RawEvidence
+        $script:wcControls.EvidenceModeBtn.Content = if ($script:wcState.RawEvidence) { 'Structured' } else { 'Raw JSON' }
+        & $script:wcRenderEvidence
+    })
+    $script:wcControls.CopyEvidenceBtn.Add_Click({
+        if ($script:wcControls.Evidence.Text) {
+            try { [Windows.Clipboard]::SetText($script:wcControls.Evidence.Text); $script:wcControls.Status.Text = 'Selected evidence copied to clipboard.' }
+            catch { $script:wcControls.Status.Text = 'Could not access clipboard.' }
+        }
+    })
+    $script:wcControls.ViewMode.Add_SelectionChanged({
+        $mode = [string]$script:wcControls.ViewMode.SelectedItem
+        if ($mode -eq 'Compact') { $script:wcControls.Results.RowHeight = 23 }
+        elseif ($mode -eq 'Detailed') { $script:wcControls.Results.RowHeight = 33 }
+        else { $script:wcControls.Results.RowHeight = 28 }
+    })
+    $script:wcControls.ResetViewBtn.Add_Click({
+        $script:wcControls.Filter.Text = ''
+        $script:wcControls.Kinds.SelectedIndex = 0
+        $script:wcControls.ViewMode.SelectedItem = 'Structured'
+        & $script:wcApplyFilter
+        $script:wcControls.Status.Text = 'View filters reset.'
+    })
+    $script:wcControls.SavePresetBtn.Add_Click({
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if (-not $nav) { return }
+        $presetName = "$($nav.Id)-" + [DateTime]::Now.ToString('HHmmss')
+        try {
+            $script:wcState.Prefs = Save-WinCareViewPreset -Name $presetName -FeatureId $nav.Id -FilterText $script:wcControls.Filter.Text.Trim() -KindFilter ([string]$script:wcControls.Kinds.SelectedItem)
+            $script:wcControls.Status.Text = "Saved view preset '$presetName' under Favorites."
+        }
+        catch { $script:wcControls.Status.Text = "Could not save preset: $($_.Exception.Message)" }
+    })
+    $script:wcControls.PinFavorite.Add_Click({
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if (-not $nav) { return }
+        $curId = $nav.Id
+        $script:wcState.Prefs = Set-WinCareFavoriteToggle -FeatureId $curId -Operation 'Toggle'
+        & $script:wcRebuildNavigation $curId
+        & $script:wcUpdatePinLabel
+        $script:wcControls.Status.Text = "Updated Favorites for '$($nav.Name)'."
+    })
+    $script:wcControls.OpenSettingsBtn.Add_Click({ & $script:wcSelectFeature -Id 'settings' })
+    $script:wcControls.ThemeQuickToggle.Add_Click({
+        $next = switch ($script:wcState.Prefs.appearance.theme) { 'Light' {'Dark'} 'Dark' {'System'} default {'Light'} }
+        $script:wcState.Prefs.appearance.theme = $next
+        $script:wcState.Prefs = Save-WinCarePreferences -Preferences $script:wcState.Prefs
+        & $script:wcApplyPreferencesLive
+        $script:wcControls.Status.Text = "Theme switched to $next."
+    })
+
+    # Settings Center handlers
+    $script:wcControls.SaveSettingsBtn.Add_Click({
+        try {
+            $script:wcState.Prefs.appearance.theme = [string]$script:wcControls.SetTheme.SelectedItem
+            $script:wcState.Prefs.appearance.fontSize = [string]$script:wcControls.SetFontSize.SelectedItem
+            $script:wcState.Prefs.appearance.density = [string]$script:wcControls.SetDensity.SelectedItem
+            $script:wcState.Prefs.general.startupPage = [string]$script:wcControls.SetStartupPage.SelectedItem
+            $script:wcState.Prefs.general.timeFormat = [string]$script:wcControls.SetTimeFormat.SelectedItem
+            $script:wcState.Prefs.diagnostics.defaultHealthProfile = [string]$script:wcControls.SetHealthProfile.SelectedItem
+            $script:wcState.Prefs.reports.defaultExportFormat = [string]$script:wcControls.SetExportFormat.SelectedItem
+            $retVal = 90
+            if ([int]::TryParse($script:wcControls.SetRetentionDays.Text.Trim(), [ref]$retVal)) { $script:wcState.Prefs.dataStorage.retentionDays = $retVal }
+            $script:wcState.Prefs.dataStorage.autoSaveHistory = [bool]$script:wcControls.SetAutoSaveHistory.IsChecked
+            $script:wcState.Prefs.performance.reuseSessionEngineProof = [bool]$script:wcControls.SetReuseProof.IsChecked
+            $script:wcState.Prefs.favorites.openFavoritesOnStart = [bool]$script:wcControls.SetOpenFavorites.IsChecked
+            $script:wcState.Prefs.reports.shareSafeMasking = [bool]$script:wcControls.SetShareSafe.IsChecked
+            $script:wcState.Prefs = Save-WinCarePreferences -Preferences $script:wcState.Prefs
+            & $script:wcApplyPreferencesLive
+            & $script:wcRebuildNavigation 'settings'
+            $script:wcControls.Status.Text = 'Settings saved and applied live.'
+        }
+        catch { $script:wcControls.Status.Text = "Settings error: $($_.Exception.Message)" }
+    })
+    $script:wcControls.ResetAppearanceBtn.Add_Click({
+        $script:wcState.Prefs = Reset-WinCarePreferencesSection -Section 'appearance'
+        & $script:wcApplyPreferencesLive
+        $script:wcControls.Status.Text = 'Appearance settings reset to defaults.'
+    })
+    $script:wcControls.RestoreDefaultsBtn.Add_Click({
+        $script:wcState.Prefs = Reset-WinCarePreferencesSection -Section 'All'
+        & $script:wcApplyPreferencesLive
+        & $script:wcRebuildNavigation 'settings'
+        $script:wcControls.Status.Text = 'All preferences restored to defaults.'
+    })
+    $script:wcControls.ExportSettingsBtn.Add_Click({
+        $dlg = [Microsoft.Win32.SaveFileDialog]::new(); $dlg.Filter = 'JSON files|*.json'; $dlg.FileName = 'wincare-preferences.json'
+        if ($dlg.ShowDialog() -eq $true) {
+            try { $p = Export-WinCarePreferences -DestinationPath $dlg.FileName; $script:wcControls.Status.Text = "Preferences exported to $p" }
+            catch { $script:wcControls.Status.Text = "Export failed: $($_.Exception.Message)" }
+        }
+    })
+    $script:wcControls.ImportSettingsBtn.Add_Click({
+        $dlg = [Microsoft.Win32.OpenFileDialog]::new(); $dlg.Filter = 'JSON files|*.json'
+        if ($dlg.ShowDialog() -eq $true) {
+            try { $script:wcState.Prefs = Import-WinCarePreferences -SourcePath $dlg.FileName; & $script:wcApplyPreferencesLive; & $script:wcRebuildNavigation 'settings'; $script:wcControls.Status.Text = 'Preferences imported and applied.' }
+            catch { $script:wcControls.Status.Text = "Import failed: $($_.Exception.Message)" }
+        }
+    })
+
+    # History & Data Management button handlers
+    $script:wcRunHistOp = {
+        param([string]$Op, [string]$In1 = '', [string]$In2 = '')
+        $script:wcControls.Input.Text = $In1
+        $script:wcControls.Other.Text = $In2
+        & $script:wcBegin 'Collect' '' @{ Operation = $Op }
+    }
+    $script:wcControls.HistOpenBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Open' $s.Id } })
+    $script:wcControls.HistPinBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Pin' $s.Id } })
+    $script:wcControls.HistUnpinBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Unpin' $s.Id } })
+    $script:wcControls.HistArchiveBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Archive' $s.Id } })
+    $script:wcControls.HistBaselineBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Baseline' $s.Id ('Baseline-' + [DateTime]::Now.ToString('yyyyMMdd-HHmm')) } })
+    $script:wcControls.HistCompareBtn.Add_Click({
+        $sels = @($script:wcControls.Results.SelectedItems | Where-Object { $_.Id -and $_.Id -ne 'db-summary' })
+        if ($sels.Count -ge 2) { & $script:wcRunHistOp 'Compare' $sels[0].Id $sels[1].Id }
+        elseif ($script:wcControls.Input.Text.Trim() -and $script:wcControls.Other.Text.Trim()) { & $script:wcRunHistOp 'Compare' $script:wcControls.Input.Text.Trim() $script:wcControls.Other.Text.Trim() }
+        else { $script:wcControls.Status.Text = 'Select two historical runs (Ctrl+Click) or fill both Run ID boxes to compare.' }
+    })
+    $script:wcControls.HistDeleteBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id -and $s.Id -ne 'db-summary') { & $script:wcRunHistOp 'Delete' $s.Id } })
+    $script:wcControls.HistIntegrityBtn.Add_Click({ & $script:wcRunHistOp 'Integrity' })
+    $script:wcControls.HistBackupBtn.Add_Click({ & $script:wcRunHistOp 'Backup' $script:wcControls.Input.Text.Trim() })
+    $script:wcControls.HistRestoreBtn.Add_Click({
+        $dlg = [Microsoft.Win32.OpenFileDialog]::new(); $dlg.Filter = 'SQLite DB files|*.db|All files|*.*'
+        if ($dlg.ShowDialog() -eq $true) { & $script:wcRunHistOp 'Restore' $dlg.FileName }
+    })
+    $script:wcControls.HistImportBtn.Add_Click({ & $script:wcRunHistOp 'ImportLegacy' $script:wcControls.Input.Text.Trim() })
+    $script:wcControls.HistRetentionBtn.Add_Click({ & $script:wcRunHistOp 'Retention' })
+
+    # Favorites bar handlers (strictly navigation-only; never auto-collect!)
+    $script:wcControls.FavOpenBtn.Add_Click({
+        $s = $script:wcControls.Results.SelectedItem
+        if (-not $s -or -not $s.Id) { return }
+        & $script:wcSelectFeature -Id $s.Id
+        if ($s.Kind -eq 'Saved preset' -and $s.Raw) {
+            if ($s.Raw.PSObject.Properties['filterText']) { $script:wcControls.Filter.Text = [string]$s.Raw.filterText }
+        }
+    })
+    $script:wcControls.FavUpBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id) { $script:wcState.Prefs = Set-WinCareFavoriteToggle -FeatureId $s.Id -Operation 'MoveUp'; & $script:wcRebuildNavigation 'favorites'; & $script:wcBegin 'Collect' } })
+    $script:wcControls.FavDownBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id) { $script:wcState.Prefs = Set-WinCareFavoriteToggle -FeatureId $s.Id -Operation 'MoveDown'; & $script:wcRebuildNavigation 'favorites'; & $script:wcBegin 'Collect' } })
+    $script:wcControls.FavRemoveBtn.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id) { $script:wcState.Prefs = Set-WinCareFavoriteToggle -FeatureId $s.Id -Operation 'Remove'; & $script:wcRebuildNavigation 'favorites'; & $script:wcBegin 'Collect' } })
+
+    # Existing contextual & action handlers (100% preserved!)
+    $script:wcControls.UseSelection.Add_Click({
+        $sel = @($script:wcControls.Results.SelectedItems)
+        $diag = @($sel | Where-Object Kind -eq 'Diagnostic' | ForEach-Object Id | Sort-Object -Unique)
+        $scen = @($sel | Where-Object Kind -eq 'Scenario' | Select-Object -First 1)
+        if ($diag.Count) { & $script:wcSelectFeature -Id 'diagnostics' -InputValue ($diag -join ',') -OptionValues @{Profile='Custom'} }
+        elseif ($scen.Count) { & $script:wcSelectFeature -Id 'scenario' -InputValue $scen[0].Id }
+    })
+    $script:wcControls.OpenRun.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Kind -eq 'Saved run') { & $script:wcSelectFeature -Id 'run' -InputValue $s.Id; & $script:wcBegin 'Collect' } })
+    $script:wcControls.SaveBaseline.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Kind -eq 'Saved run') { & $script:wcSelectFeature -Id 'baseline' -InputValue $s.Id -OtherValue 'baseline' } })
+    $script:wcControls.UseBefore.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Kind -in @('Saved run','Baseline')) { $script:wcState.Before = $s.Id; if ($script:wcState.Before -and $script:wcState.After) { & $script:wcSelectFeature -Id 'compare-runs' -InputValue $script:wcState.Before -OtherValue $script:wcState.After } else { $script:wcControls.Status.Text = "Selected $($s.Id) as before." } } })
+    $script:wcControls.UseAfter.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Kind -in @('Saved run','Baseline')) { $script:wcState.After = $s.Id; if ($script:wcState.Before -and $script:wcState.After) { & $script:wcSelectFeature -Id 'compare-runs' -InputValue $script:wcState.Before -OtherValue $script:wcState.After } else { $script:wcControls.Status.Text = "Selected $($s.Id) as after." } } })
+    $script:wcControls.InspectCurrent.Add_Click({ $s = $script:wcControls.Results.SelectedItem; if ($s -and $s.Id) { & $script:wcSelectFeature -Id 'record' -InputValue $s.Id; & $script:wcBegin 'Collect' } })
+    $script:wcControls.PreviewAction.Add_Click({
+        $s = $script:wcControls.Results.SelectedItem
+        if (-not $s -or -not $s.Raw -or -not $s.Raw.PSObject.Properties['ActionId'] -or -not $s.Raw.ActionId) { return }
+        $t = [string]$s.Raw.ActionTarget
+        if ($s.Raw.ActionId -eq 'WinCare.Service.Manage') {
+            $op = switch ([string]$script:wcControls.ServiceOperation.SelectedItem) {
+                'Start' {'Start'} 'Stop' {'Stop'} 'Restart' {'Restart'}
+                'Set Automatic' {'Mode:Automatic'} 'Set Manual' {'Mode:Manual'} 'Set Disabled' {'Mode:Disabled'} default {'Start'}
+            }
+            $t = "$t|$op"
+        }
+        & $script:wcSelectFeature -Id 'action-preview' -InputValue ([string]$s.Raw.ActionId) -OtherValue $t
+        & $script:wcBegin 'Collect'
+    })
+    $script:wcControls.PreviewTerminate.Add_Click({
+        $s = $script:wcControls.Results.SelectedItem
+        if ($s -and $s.Raw -and $s.Raw.PSObject.Properties['TerminateId'] -and $s.Raw.TerminateId) {
+            & $script:wcSelectFeature -Id 'action-preview' -InputValue ([string]$s.Raw.TerminateId) -OtherValue ([string]$s.Raw.ActionTarget)
+            & $script:wcBegin 'Collect'
+        }
+    })
+    $script:wcControls.PreviewPurge.Add_Click({
+        $s = $script:wcControls.Results.SelectedItem
+        if ($s -and $s.Raw -and $s.Raw.PSObject.Properties['PurgeTarget'] -and $s.Raw.PurgeTarget) {
+            & $script:wcSelectFeature -Id 'action-preview' -InputValue 'WinCare.Cache.Purge' -OtherValue ([string]$s.Raw.PurgeTarget)
+            & $script:wcBegin 'Collect'
+        }
+    })
+    $script:wcControls.PrepareApproval.Add_Click({
+        $s = $script:wcControls.Results.SelectedItem
+        if (-not $s -or -not $s.Raw -or -not $s.Raw.PSObject.Properties['PlanId'] -or -not $s.Raw.PlanId) { return }
+        $planId = [string]$s.Raw.PlanId
+        $isButton = [bool]$s.Raw.ConfirmWithButton
+        $phrase = if ($isButton) { "CONFIRM $planId" } else { '' }
+        & $script:wcSelectFeature -Id 'action-apply' -InputValue $planId -OtherValue $phrase
+        $script:wcControls.ApprovalHint.Visibility = [Windows.Visibility]::Visible
+        $script:wcControls.ApprovalHint.Text = if ($isButton) { "Low-risk review ready. Click Confirm & apply before $($s.Raw.ExpiresUtc)." } else { "Type exact approval phrase '$($s.Raw.ApproveText)' before $($s.Raw.ExpiresUtc)." }
+    })
+
+    $script:wcBrowsePath = {
+        param([Windows.Controls.TextBox]$Target)
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if (-not $nav) { return }
+        $feature = $nav.Feature
+        if ($feature.Input -in @('Root','OptionalRoot')) {
+            $dlg = [Windows.Forms.FolderBrowserDialog]::new()
+            if ($dlg.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { $Target.Text = $dlg.SelectedPath }
+            $dlg.Dispose()
+        }
+        else {
+            $dlg = [Microsoft.Win32.OpenFileDialog]::new()
+            $dlg.Filter = switch ($feature.Input) { 'Csv' {'CSV files|*.csv'} 'Script' {'Scripts|*.ps1;*.psm1;*.psd1;*.cmd;*.bat;*.vbs;*.js'} 'HistoryQuery' {'SQLite DB|*.db|All files|*.*'} default {'JSON files|*.json'} }
+            if ($dlg.ShowDialog() -eq $true) { $Target.Text = $dlg.FileName }
+        }
+    }
+    $script:wcControls.Browse.Add_Click({ & $script:wcBrowsePath $script:wcControls.Input })
+    $script:wcControls.BrowseOther.Add_Click({ & $script:wcBrowsePath $script:wcControls.Other })
+    $script:wcControls.Export.Add_Click({
+        $dlg = [Windows.Forms.FolderBrowserDialog]::new()
+        if ($dlg.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { & $script:wcBegin 'Export' $dlg.SelectedPath }
+        $dlg.Dispose()
+    })
+
+    $script:wcWindow.Add_Closing({
+        param($winSender, $cancelArgs)
+        $null = $winSender
+        if ($null -ne $script:wcState.Operation) {
+            Stop-WinCareRequest -Operation $script:wcState.Operation
+            $cancelArgs.Cancel = $true
+            $script:wcControls.Status.Text = 'Cancelling active request before closing...'
+            return
+        }
+        $script:wcTimer.Stop()
+        try {
+            $nav = $script:wcControls.Navigation.SelectedItem
+            if ($nav -and $script:wcState.Prefs.general.rememberLastPage) {
+                $script:wcState.Prefs.general.lastOpenedPage = $nav.Id
+                $null = Save-WinCarePreferences -Preferences $script:wcState.Prefs
+            }
+        }
+        catch { $null = $_ }
+    })
+
+    # Initialize theme, navigation, and landing page
+    & $script:wcApplyPreferencesLive
+    $startId = if ($prefs.favorites.openFavoritesOnStart) { 'favorites' }
+        elseif ($prefs.general.rememberLastPage -and $prefs.general.lastOpenedPage) { [string]$prefs.general.lastOpenedPage }
+        else { [string]$prefs.general.startupPage }
+    & $script:wcRebuildNavigation $startId
+    return $script:wcWindow
 }
 
 Export-ModuleMember -Function New-WinCareWindow

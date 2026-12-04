@@ -1,4 +1,16 @@
-# WinCare 4.2.0-rc.4
+# WinCare 4.3.0-rc.1
+
+WinCare `4.3.0-rc.1` pins and verifies LSDR `0.3.0-rc.1` (`2cd6dff8be5cf67f4abcd9a5e24978dd078536c2`) and introduces integrated reliability, performance, UX, Settings Center, Favorites, and shared local SQLite historical persistence improvements.
+
+- **Critical Reliability & Safety Fixes**: Cross-month and segmented audit/recovery discovery across all active `*.recovery` files and `audit-YYYY-MM.partNNN.jsonl` segments without silent `GENESIS` resets; handle-bound custody file checks (`GetFileInformationByHandleEx`); `ServiceController` disposal; absent Explorer preference restoration (`RestoreToAbsent`); expired action-plan cleanup; GA and RC semantic version validation; and ShareSafe report privacy protection across LSDR report formats.
+- **Performance Improvements**: Tamper-aware in-session engine proof reuse for read-only requests (full un-cached verification retained for `Package` and `ActionApply`), faster package/workspace path validation, bounded diagnostic parallelism in LSDR `0.3.0-rc.1` (isolating CPU/Memory modules serially), and faster WPF startup and cached navigation.
+- **Shared SQLite Historical Database & History Management**: Shared local SQLite store (`%LOCALAPPDATA%\LSDR\History\lsdr-history.db`) over Windows-native `winsqlite3.dll` (via MIT-licensed `Lsdr.Sqlite.dll`, requiring no external server or third-party DB binary). New **History & data** (`history-data`) workflow supports browsing, search, pinning, archiving, notes/tags, baselines, comparison, legacy JSON/JSONL import, integrity check, backup/restore, and protected retention.
+- **Professional WPF Desktop Shell, Settings Center & Favorites**: Light, Dark, and System themes, typography and density tokens, semantic button styling, collapsible/searchable grouped navigation, specialized column profiles per feature, 4 KPI cards, structured human-readable evidence with Raw JSON toggle and Copy, proactive privilege/historical banners, validated 11-category Settings Center (`settings`), and navigation-only Favorites & saved presets (`favorites`).
+- **Continuous Integration**: Updated GitHub Actions workflow targeting `main`, covering PSScriptAnalyzer static analysis, WinCare `Integration/` Pester tests (`Tests/WinCare.Integration.Tests.ps1`), and legacy safety checks.
+
+See [desktop coverage](Docs/Unified-UI-Coverage.md) and the [qualification record](Docs/Qualification/WinCare-4.3.0-rc.1.md).
+
+## WinCare 4.2.0-rc.4
 
 Review start, stop, restart and startup mode changes for eligible standalone Local Service registrations. Use an explicitly elevated WinCare session to approve individual service actions. The standard session keeps service actions in review mode. Dependencies and protected services are refused.
 

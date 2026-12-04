@@ -17,19 +17,22 @@ function Get-WinCareSettingRecord {
     $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:ExplorerKey,$false)
     try {
         $value=$null
+        $wasAbsent=$true
         $supported=[Environment]::OSVersion.Version.Build -ge $Setting.MinimumBuild
         $state=if ($supported) {'Observed'} else {'Unsupported on this build'}
         if ($key -and $Setting.Value -in $key.GetValueNames()) {
+            $wasAbsent=$false
             $kind=$key.GetValueKind($Setting.Value)
             if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) { $value=$key.GetValue($Setting.Value) }
             else { $state='Unexpected registry value type';$supported=$false }
         }
-        $detail=if ($null -eq $value) {'Not set or unavailable'} else {"Current value: $value"}
-        $eligible=$supported -and $null -ne $value -and $value -in $Setting.Choices
+        $detail=if ($wasAbsent) {'Default (value absent)'} else {"Current value: $value"}
+        $eligible=$supported -and ($wasAbsent -or $value -in $Setting.Choices)
+        $proposed=if ($wasAbsent) { $Setting.Choices[0] } elseif ($eligible) { ($Setting.Choices | Where-Object {$_ -ne $value} | Select-Object -First 1) } else { $null }
         $action=if($eligible){if($Setting.Id -eq 'extensions'){'WinCare.Settings.Extensions'}else{'WinCare.Settings.Preference'}}
             elseif($supported){'WinCare.Settings.Preview'}
         [pscustomobject]@{Kind='Explorer setting';Name=$Setting.Name;State=$state;Detail=$detail;Scope='Current user'
-            RegistryValue=$Setting.Value;CurrentValue=$value;ProposedValue=if($eligible){($Setting.Choices | Where-Object {$_ -ne $value})};MinimumBuild=$Setting.MinimumBuild;
+            RegistryValue=$Setting.Value;CurrentValue=$value;WasAbsent=$wasAbsent;ProposedValue=$proposed;MinimumBuild=$Setting.MinimumBuild;
             ActionId=$action;ActionTarget=$Setting.Id}
     } finally { if ($key) { $key.Dispose() } }
 }
@@ -41,9 +44,29 @@ function Set-WinCareExplorerPreference {
     $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:ExplorerKey,$true)
     if (-not $key) { throw 'The setting is unavailable for the current user.' }
     try {
-        if ($setting.Value -notin $key.GetValueNames() -or $key.GetValueKind($setting.Value) -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
-            $key.GetValue($setting.Value) -ne $Snapshot.CurrentValue -or $Snapshot.CurrentValue -notin $setting.Choices -or
-            $Snapshot.ProposedValue -notin $setting.Choices -or $Snapshot.CurrentValue -eq $Snapshot.ProposedValue) {
+        $wasAbsent = $Snapshot.PSObject.Properties['WasAbsent'] -and [bool]$Snapshot.WasAbsent
+        $restoreAbsent = $Snapshot.PSObject.Properties['RestoreToAbsent'] -and [bool]$Snapshot.RestoreToAbsent
+        $names = $key.GetValueNames()
+        if ($restoreAbsent) {
+            if ($setting.Value -notin $names -or $key.GetValueKind($setting.Value) -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
+                $key.GetValue($setting.Value) -ne $Snapshot.CurrentValue) {
+                throw 'The preview is stale. The Explorer preference changed.'
+            }
+            $key.DeleteValue($setting.Value, $false)
+            $verified = $setting.Value -notin $key.GetValueNames()
+            $detail = if($verified){'The current-user Explorer preference was restored to its original absent state.'}else{'The Explorer preference could not be removed.'}
+            return [pscustomobject]@{Verified=$verified;Detail=$detail}
+        }
+        if ($wasAbsent) {
+            if ($setting.Value -in $names) { throw 'The preview is stale. The Explorer preference changed.' }
+        }
+        else {
+            if ($setting.Value -notin $names -or $key.GetValueKind($setting.Value) -ne [Microsoft.Win32.RegistryValueKind]::DWord -or
+                $key.GetValue($setting.Value) -ne $Snapshot.CurrentValue -or $Snapshot.CurrentValue -notin $setting.Choices) {
+                throw 'The preview is stale. The Explorer preference changed.'
+            }
+        }
+        if ($Snapshot.ProposedValue -notin $setting.Choices -or (-not $wasAbsent -and $Snapshot.CurrentValue -eq $Snapshot.ProposedValue)) {
             throw 'The preview is stale. The Explorer preference changed.'
         }
         $key.SetValue($setting.Value,[int]$Snapshot.ProposedValue,[Microsoft.Win32.RegistryValueKind]::DWord)
@@ -447,8 +470,10 @@ function Get-WinCareWindowsActionReview {
             $record=Get-WinCareServiceRecord $service
             if ($record.Protected) { throw 'A protected Windows service cannot be selected for change.' }
             $controller=Get-Service -Name $Target -ErrorAction Stop
-            $record | Add-Member -NotePropertyName DependentServices -NotePropertyValue @($controller.DependentServices | ForEach-Object {$_.Name})
-            $record | Add-Member -NotePropertyName RequiredServices -NotePropertyValue @($controller.ServicesDependedOn | ForEach-Object {$_.Name})
+            try {
+                $record | Add-Member -NotePropertyName DependentServices -NotePropertyValue @($controller.DependentServices | ForEach-Object {$_.Name})
+                $record | Add-Member -NotePropertyName RequiredServices -NotePropertyValue @($controller.ServicesDependedOn | ForEach-Object {$_.Name})
+            } finally { $controller.Dispose() }
             return $record
         }
         'WinCare.Service.Manage' { return (Get-WinCareServiceReview -Target $Target) }

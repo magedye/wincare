@@ -19,6 +19,15 @@ using Microsoft.Win32.SafeHandles;
 namespace WinCare {
     public static class CustodyFile {
         [StructLayout(LayoutKind.Sequential)]
+        public struct BasicInfo {
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public long ChangeTime;
+            public uint FileAttributes;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         public struct StandardInfo {
             public long AllocationSize;
             public long EndOfFile;
@@ -40,6 +49,10 @@ namespace WinCare {
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint capacity, uint flags);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, out BasicInfo info, uint size);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -73,7 +86,10 @@ namespace WinCare {
                     throw new IOException("The open file has a different path.");
                 var unsafeAttributes = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Encrypted |
                     FileAttributes.System | FileAttributes.ReadOnly | FileAttributes.SparseFile | FileAttributes.Compressed;
-                if ((File.GetAttributes(path) & unsafeAttributes) != 0)
+                BasicInfo basic;
+                if (!GetFileInformationByHandleEx(file, 0, out basic, (uint)Marshal.SizeOf(typeof(BasicInfo))))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (((FileAttributes)basic.FileAttributes & unsafeAttributes) != 0)
                     throw new IOException("The file has unsupported attributes.");
                 var standard = GetStandardInfo(file);
                 if (standard.NumberOfLinks != 1 || standard.DeletePending != 0 || standard.Directory != 0)

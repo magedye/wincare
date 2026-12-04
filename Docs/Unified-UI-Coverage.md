@@ -1,5 +1,21 @@
 # WinCare unified desktop coverage
 
+Current release candidate WinCare `4.3.0-rc.1` pins LSDR `0.3.0-rc.1` (`2cd6dff8be5cf67f4abcd9a5e24978dd078536c2`). Prior published baseline WinCare `4.2.0-rc.4` (`8e34e33a65b7cced706643eeeaac47ba73a1c3d9`) pinned LSDR `0.2.0-rc.7` (`adfa5c0f7b7440511748f79eca62dc98f19c9765`).
+
+## New in 4.3.0-rc.1
+
+| Capability | 4.3.0-rc.1 graphical & automation coverage | Limits & safeguards |
+| --- | --- | --- |
+| **Dashboard** (`dashboard`) | Displays verified engine status, active preferences, shared SQLite database summary, and recent historical runs. | Read-only overview; does not auto-run heavy diagnostics on launch. |
+| **Favorites & Saved Presets** (`favorites`) | Top-level pinned navigation group, pin/unpin/reorder controls, and saved filter/kind view presets. | Navigation-only: opening a favorite never automatically triggers heavy collection or system changes. |
+| **History & Data Management** (`history-data`) | Full workflow over shared `%LOCALAPPDATA%\LSDR\History\lsdr-history.db` (list, filter, search, open, pin/unpin, archive, annotate, save baseline, compare, delete, integrity check, online backup/restore, legacy JSON/JSONL import, protected retention). | Historical views are explicitly labeled read-only and never expose live mutation actions directly; restore never overwrites native audit or DPAPI recovery custody. |
+| **Settings Center** (`settings`) | 11 validated preference categories with live Light/Dark/System theme, font size, density, startup page, retention, section reset, restore defaults, and JSON import/export. | Strictly separated from trusted policies, feature catalogs, credentials, and action approvals; mandatory secret redaction cannot be disabled. |
+| **Cross-Month Action History & Recovery** (`action-history`) | Discovers all eligible active recovery records across historical audit periods and segmented audit logs (`audit-YYYY-MM.partNNN.jsonl`). | Fail-closed hash-chain verification; never silently resets damaged chains to `GENESIS`. |
+
+---
+
+## Baseline Coverage Matrix (LSDR & Original WinCare)
+
 Baseline WinCare 4.1.0-rc.3 (`1fc405313f1145bd769a4fc18e091c596051f6d4`). Local candidate WinCare 4.1.0-rc.4 pins local LSDR 0.2.0-rc.7 (`adfa5c0f7b7440511748f79eca62dc98f19c9765`). The engine delta fixes persisted array comparison on Windows PowerShell 5.1. The inventory covers the LSDR CLI and Inspector and the original WinCare functionality documented in the owner source, including capabilities omitted from the RC3 package.
 
 ## LSDR

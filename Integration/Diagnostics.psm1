@@ -107,13 +107,13 @@ function Invoke-WinCareDiagnostics {
         return [pscustomobject]@{records=$rows;status='Completed'}
     }
     if ($Route -in @('Diagnostics','Scenario')) {
-        $profile=if ($Route -eq 'Scenario') {'Standard'} else {$Options.Profile}
+        $scanProfile=if ($Route -eq 'Scenario') {'Standard'} else {$Options.Profile}
         $scenario=$null
         $ids=@()
         if ($Route -eq 'Scenario') {
             $scenario=[string]($InputValue.Trim())
             if ($scenario -cnotin @((Get-LsdrScenarioDefinitions) | ForEach-Object scenarioId)) { throw 'Select a scenario from Diagnostic catalog.' }
-        } elseif ($profile -eq 'Custom') {
+        } elseif ($scanProfile -eq 'Custom') {
             $ids=@($InputValue.Split(',') | ForEach-Object {$_.Trim()} | Where-Object {$_} | Sort-Object -Unique)
             $trusted=@((Get-LsdrModuleRegistry) | Where-Object Kind -eq Diagnostic | ForEach-Object ModuleId)
             if (-not $ids.Count -or @($ids | Where-Object {$_ -cnotin $trusted}).Count) {
@@ -123,7 +123,7 @@ function Invoke-WinCareDiagnostics {
         $context=Initialize-LsdrRuntime -Mode ReadOnly -Action Scan -DataPath $dataRoot
         if (-not $context.IsSupported) { throw 'The diagnostic engine does not support this Windows environment.' }
         try {
-            $scan=Invoke-LsdrScan -RuntimeContext $context -Config $config -Profile $profile -Scenario $scenario -CustomModuleIds $ids
+            $scan=Invoke-LsdrScan -RuntimeContext $context -Config $config -Profile $scanProfile -Scenario $scenario -CustomModuleIds $ids
             foreach ($module in $scan.ModuleResults) { Save-LsdrModuleResult -RuntimeContext $context -ModuleId $module.moduleId -Result $module }
             Save-LsdrRun -RuntimeContext $context -RunManifest $scan.RunManifest -Findings $scan.Findings -Metrics $scan.Metrics
             Write-LsdrAuditEntry -AuditPath $context.AuditPath -Action 'WinCare ReadOnly Scan' -Target Host -RiskLevel None -Result $scan.RunManifest.status -Mode ReadOnly -IsElevated $context.IsElevated -RunId $context.RunId | Out-Null

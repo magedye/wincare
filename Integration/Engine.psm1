@@ -4,25 +4,26 @@ $script:DistributionProfile = 'Standard'
 $script:ExpectedSigner = '64151D531E7D16326C56788BA665C7B413563AC4'
 $script:EnginePins = @{
     Standard = @{
-        Manifest = 'PACKAGE-MANIFEST.json'
-        ManifestHash = '7439E35A42932A4C3162332FA75F57E0DABDB2E5D5D82EDF13C839AB022B4581'
-        VerifierHash = 'B6587BB7A02271C00FF323C9B0693853FC082AFFF5F307EA1B22ECE767623D91'
-        ZipSha256 = 'B3B9B0F8CE5AD178B6BD0434B2C257FA7F1EE332A8426E671FB8A1E270920A63'
+        Manifest     = 'PACKAGE-MANIFEST.json'
+        ManifestHash = '0E88ACAE2FE0879120BAFDBBC6F2A0033F5004ED4ADD29280F0CB7F543383462'
+        VerifierHash = '75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B'
+        ZipSha256    = '05A07570FFDB8D819DD9972D15948734E31AC256B34482793991336CF624DC13'
     }
     Signed = @{
-        Manifest = 'SIGNED-MANIFEST.json'
-        ManifestHash = '0B248966B0CFD893F0D70E0A676A28291725AE509EB2238A088071E339A51982'
-        VerifierHash = '8307D922ECD2F7B4745FB69F8CA2C62A0BD00945193F2AE7D4F77DF53AB063DC'
-        ZipSha256 = 'A5BE33E38D4C7B1DD7A41F05DA5F180FC7404268691FF42E9D481469DF87290E'
+        Manifest     = 'SIGNED-MANIFEST.json'
+        ManifestHash = '169E581DED050F18A53F21975FE95D6C7B2730D657252C8C2AD1E6964A2B804D'
+        VerifierHash = 'DBF9633F6C272AD0864B6590C8E5D31CC0BC76A886E0F3CF03ACACF6EAFDD8A0'
+        ZipSha256    = 'B5567B2CD824AF68F379EBF37772F8DB2BAC5FFD709BBAF50FB4801810842794'
     }
 }
-$script:EngineRelease = '0.2.0-rc.7'
-$script:EngineSourceCommit = 'adfa5c0f7b7440511748f79eca62dc98f19c9765'
+$script:EngineRelease = '0.3.0-rc.1'
+$script:EngineSourceCommit = '2cd6dff8be5cf67f4abcd9a5e24978dd078536c2'
+$script:SessionEngineCache = @{}
 
 function Get-WinCareEnginePin {
     [CmdletBinding()]
-    param([ValidateSet('Standard','Signed')][string]$Profile = $script:DistributionProfile)
-    return [pscustomobject]($script:EnginePins[$Profile].Clone())
+    param([Alias('Profile')][ValidateSet('Standard','Signed')][string]$DistributionProfile = $script:DistributionProfile)
+    return [pscustomobject]($script:EnginePins[$DistributionProfile].Clone())
 }
 
 function Resolve-WinCareLocalPath {
@@ -45,20 +46,64 @@ function Resolve-WinCareLocalPath {
     return $full
 }
 
+function Get-WinCareExecutableStamps {
+    param([Parameter(Mandatory)][string]$Root,[Parameter(Mandatory)][object[]]$Files)
+    $stamps = @{}
+    foreach ($entry in $Files) {
+        $rel = [string]$entry.path
+        $ext = [IO.Path]::GetExtension($rel)
+        if ($ext -notin @('.ps1','.psm1','.psd1','.dll')) { continue }
+        $full = Join-Path $Root $rel
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
+        $fi = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+        if ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $null }
+        $stamps[$rel] = "$($fi.Length)|$($fi.LastWriteTimeUtc.Ticks)"
+    }
+    return $stamps
+}
+
+function Test-WinCareSessionProofReusable {
+    param([object]$Cached,[string]$Root,[string]$Manifest,[string]$Verifier,[object]$Pin)
+    if ($null -eq $Cached) { return $false }
+    if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash -ne $Pin.ManifestHash -or
+        (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash -ne $Pin.VerifierHash) { return $false }
+    foreach ($kv in $Cached.Stamps.GetEnumerator()) {
+        $full = Join-Path $Root $kv.Key
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $false }
+        $fi = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+        if ($null -eq $fi -or ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        if ("$($fi.Length)|$($fi.LastWriteTimeUtc.Ticks)" -ne $kv.Value) { return $false }
+    }
+    return $true
+}
+
 function Confirm-WinCareEngine {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$EngineRoot,
-        [ValidateSet('Standard','Signed')][string]$Profile = $script:DistributionProfile
+        [Alias('Profile')][ValidateSet('Standard','Signed')][string]$DistributionProfile = $script:DistributionProfile,
+        [switch]$AllowSessionReuse
     )
-    $pin = Get-WinCareEnginePin -Profile $Profile
+    $pin = Get-WinCareEnginePin -DistributionProfile $DistributionProfile
     $root = Resolve-WinCareLocalPath -Path $EngineRoot -Directory
     $verifier = Resolve-WinCareLocalPath -Path (Join-Path $root 'Tools/Test-WindowsInspectorPackage.ps1')
     $manifest = Resolve-WinCareLocalPath -Path (Join-Path $root $pin.Manifest)
+    $cacheKey = "$root|$DistributionProfile"
+
+    # Safe read-only session reuse: verifies manifest hash, verifier hash, and every
+    # executable's size+timestamp. Any modification forces full fail-closed verification.
+    if ($AllowSessionReuse -and $script:SessionEngineCache.ContainsKey($cacheKey)) {
+        $cached = $script:SessionEngineCache[$cacheKey]
+        if (Test-WinCareSessionProofReusable -Cached $cached -Root $root -Manifest $manifest -Verifier $verifier -Pin $pin) {
+            return $cached.Proof
+        }
+        $script:SessionEngineCache.Remove($cacheKey)
+    }
+
     if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $pin.ManifestHash -or
         (Get-FileHash -LiteralPath $verifier -Algorithm SHA256).Hash -ne $pin.VerifierHash) { throw 'Pinned LSDR package metadata does not match.' }
     $arguments = @{PackageRoot=$root; ManifestPath=$manifest}
-    $requireSigning = $Profile -eq 'Signed'
+    $requireSigning = $DistributionProfile -eq 'Signed'
     if ($requireSigning) {
         $arguments.RequireSignatures = $true
         $arguments.ExpectedThumbprint = $script:ExpectedSigner
@@ -70,24 +115,28 @@ function Confirm-WinCareEngine {
     if ($requireSigning -and ($proof.signatureStatus -ne 'Passed' -or -not $proof.allSignedReady)) {
         throw 'LSDR package signature or publisher verification failed.'
     }
-    return [pscustomobject]@{
+    $result = [pscustomobject]@{
         Root=$root; Release=$script:EngineRelease; SourceCommit=$script:EngineSourceCommit
-        Profile=$Profile; Contract='1.0'; InspectorSchema='1.1'
-        HashStatus=$proof.hashStatus; SignatureStatus=$proof.signatureStatus; AllSignedReady=$proof.allSignedReady
+        Profile=$DistributionProfile; Contract='1.0'; InspectorSchema='1.1'
+        HashStatus=$proof.hashStatus; SignatureStatus=$proof.signatureStatus; AllSignedReady=[bool]$proof.allSignedReady
     }
+    $stamps = Get-WinCareExecutableStamps -Root $root -Files @($proof.files)
+    if ($null -ne $stamps) {
+        $script:SessionEngineCache[$cacheKey] = [pscustomobject]@{ Proof=$result; Stamps=$stamps; VerifiedAtUtc=[datetime]::UtcNow.ToString('o') }
+    }
+    return $result
 }
 
 function Invoke-WinCareInspector {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$EngineRoot,[Parameter(Mandatory)][hashtable]$Arguments)
+    param([Parameter(Mandatory)][string]$EngineRoot,[Parameter(Mandatory)][hashtable]$Arguments,[switch]$AllowSessionReuse)
     $mode = [string]$Arguments.Mode
     if ($mode -notin @('Readiness','Resources','Scan','Search','History','Watch','Projects','Network','Srum','Compare','Report','Port','Inspect')) {
         throw 'Unsupported Inspector request.'
     }
-    $proof = Confirm-WinCareEngine -EngineRoot $EngineRoot
+    $proof = Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$AllowSessionReuse
     $expectedView = if ($mode -eq 'Report') { 'Scan' } else { $mode }
     if ($Arguments.ContainsKey('Sources')) {
-        # The Inspector console uses this same pinned runtime for source-scoped discovery.
         Import-Module (Join-Path $proof.Root 'Core/InspectorRuntime.psm1') -DisableNameChecking -ErrorAction Stop
         $parameters=$Arguments.Clone()
         $parameters.Remove('Mode')
@@ -103,20 +152,20 @@ function Invoke-WinCareInspector {
 
 function Assert-WinCareInspectorResult {
     param([object]$Packet,[string]$ExpectedView)
-    if (@($packet).Count -ne 1 -or $null -eq $packet -or
-        $packet.PSObject.Properties['contractVersion'].Value -cne '1.0') { throw 'Unexpected LSDR response contract.' }
-    $inspector = $packet.extensions.inspector
+    if (@($Packet).Count -ne 1 -or $null -eq $Packet -or
+        $Packet.PSObject.Properties['contractVersion'].Value -cne '1.0') { throw 'Unexpected LSDR response contract.' }
+    $inspector = $Packet.extensions.inspector
     $executionId = [guid]::Empty
     $runId = [guid]::Empty
     $observed = [datetimeoffset]::MinValue
     if ($inspector.schemaVersion -cne '1.1' -or ($ExpectedView -and $inspector.view -cne $ExpectedView) -or
-        -not [guid]::TryParse([string]$packet.executionId,[ref]$executionId) -or
-        -not [guid]::TryParse([string]$packet.runId,[ref]$runId) -or
-        -not [datetimeoffset]::TryParse([string]$packet.completedAtUtc,[ref]$observed) -or
-        $packet.executionStatus -notin @('Completed','Partial','Failed','TimedOut','Cancelled') -or
-        $packet.dataQuality -notin @('Complete','Partial','Unavailable','Unsupported') -or
+        -not [guid]::TryParse([string]$Packet.executionId,[ref]$executionId) -or
+        -not [guid]::TryParse([string]$Packet.runId,[ref]$runId) -or
+        -not [datetimeoffset]::TryParse([string]$Packet.completedAtUtc,[ref]$observed) -or
+        $Packet.executionStatus -notin @('Completed','Partial','Failed','TimedOut','Cancelled') -or
+        $Packet.dataQuality -notin @('Complete','Partial','Unavailable','Unsupported') -or
         $inspector.coverage -isnot [array] -or $inspector.evidence -isnot [array] -or
-        $packet.findings -isnot [array] -or $packet.errors -isnot [array]) { throw 'Unexpected LSDR result shape.' }
+        $Packet.findings -isnot [array] -or $Packet.errors -isnot [array]) { throw 'Unexpected LSDR result shape.' }
 }
 
 function Read-WinCareInspectorReport {

@@ -5,13 +5,13 @@ function Get-WinCareCatalog {
     [CmdletBinding()]
     param()
     $catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Features.psd1') -ErrorAction Stop
-    if ($catalog.Version -notmatch '^\d+\.\d+\.\d+-rc\.\d+$' -or $catalog.Items.Count -eq 0) { throw 'Invalid WinCare catalog.' }
+    if ($catalog.Version -notmatch '^\d+\.\d+\.\d+(?:-rc\.\d+)?$' -or $catalog.Items.Count -eq 0) { throw 'Invalid WinCare catalog.' }
     $identified=@{}
     foreach ($item in $catalog.Items) {
         if ($item.Id -notmatch '^[a-z][a-z0-9-]{0,39}$' -or $identified.ContainsKey($item.Id) -or
             [string]::IsNullOrWhiteSpace($item.Name) -or [string]::IsNullOrWhiteSpace($item.Description) -or
             $item.Seconds -isnot [int] -or $item.Seconds -lt 5 -or $item.Seconds -gt 900 -or
-            $item.Input -notin @('None','Root','Csv','Json','Script','Pair','Folder','OptionalRoot','Record','Port','Query','OptionalModules','Scenario','Run','Baseline','RunPair','ActionPair')) { throw 'Invalid feature registration.' }
+            $item.Input -notin @('None','Root','Csv','Json','Script','Pair','Folder','OptionalRoot','Record','Port','Query','OptionalModules','Scenario','Run','Baseline','RunPair','ActionPair','HistoryQuery','SettingsAction')) { throw 'Invalid feature registration.' }
         $identified.Add($item.Id,$true)
     }
     return $catalog
