@@ -33,7 +33,7 @@ $script:ActionDefinitions=@{
 }
 
 function Get-WinCareActionStore {
-    $path=Resolve-WinCareLocalPath -Path ([Environment]::GetFolderPath('LocalApplicationData')) -Directory
+    $path = Get-WinCareLocalAppDataPath
     foreach($segment in @('WinCare','Actions-v1')) {
         $path=Join-Path $path $segment
         if(-not (Test-Path -LiteralPath $path)) { $null=[IO.Directory]::CreateDirectory($path) }

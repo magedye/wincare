@@ -1,13 +1,13 @@
 # WinCare 4.3.0-rc.1 qualification record
 
-Local release candidate WinCare `4.3.0-rc.1` pins and verifies independently executable LSDR `0.3.0-rc.1` from source commit `2cd6dff8be5cf67f4abcd9a5e24978dd078536c2`. Both Standard and optional Signed archives are built locally from clean Git state and retain exact SHA-256 integrity verification, safe local path handling, trusted module registration, and host execution-policy compliance.
+Local release candidate WinCare `4.3.0-rc.1` pins and verifies independently executable LSDR `0.3.0-rc.1` from source commit `e12643acc83241621b3637502be89194c2821572`. Both Standard and optional Signed archives are built locally from clean Git state and retain exact SHA-256 integrity verification, safe local path handling, trusted module registration, and host execution-policy compliance.
 
 ## Pinned Engine Artifacts (`LSDR 0.3.0-rc.1`)
 
 | Engine Profile | ZIP SHA-256 | Manifest SHA-256 | Verifier SHA-256 |
 | --- | --- | --- | --- |
-| Standard | `05A07570FFDB8D819DD9972D15948734E31AC256B34482793991336CF624DC13` | `0E88ACAE2FE0879120BAFDBBC6F2A0033F5004ED4ADD29280F0CB7F543383462` | `75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B` |
-| Signed | `B5567B2CD824AF68F379EBF37772F8DB2BAC5FFD709BBAF50FB4801810842794` | `169E581DED050F18A53F21975FE95D6C7B2730D657252C8C2AD1E6964A2B804D` | `DBF9633F6C272AD0864B6590C8E5D31CC0BC76A886E0F3CF03ACACF6EAFDD8A0` |
+| Standard | `8D637FDBF99F17A2444613165EFE614D4ED619ABA675291F22D7564622B3B981` | `1CCC3A3A9F629DC6F848676FC3A09B5ECF064F332EE352C08F253758DC66B32F` | `75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B` |
+| Signed | `26366104DD0DBA1690FBE43B34CE61E2732912CE2C0C4A76BF09882B3FE21085` | `4552CCC0F1528CB7AD46E6E70BF2539010BCF1B704AA76BAFF63747EDA6D8AA6` | `DBF9633F6C272AD0864B6590C8E5D31CC0BC76A886E0F3CF03ACACF6EAFDD8A0` |
 
 ## Tested Environment and Policy Scope
 

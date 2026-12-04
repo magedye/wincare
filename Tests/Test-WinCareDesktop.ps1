@@ -3,6 +3,9 @@
 param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$EngineRoot,[ValidateSet('Standard','Signed')][string]$Profile='Standard')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+$sandbox=Join-Path ([IO.Path]::GetTempPath()) ('wincare-desktop-'+[Guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path (Join-Path $sandbox 'LSDR/History'),(Join-Path $sandbox 'WinCare') -Force
+$env:LOCALAPPDATA=$sandbox
 if ($Profile -eq 'Signed' -and (Get-ExecutionPolicy) -ne 'AllSigned') { throw 'Effective AllSigned is required.' }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'STA is required.' }
 $watch=[Diagnostics.Stopwatch]::StartNew()
@@ -25,9 +28,12 @@ $timer.Add_Tick({
         switch ($state.Stage) {
             'Opening' {
                 if (-not $window.IsVisible -or $null -ne $window.Tag.Active -or $nav.Items.Count -lt 2) { throw 'Desktop did not open idle.' }
+                $readiness=$nav.Items | Where-Object { $_.Id -eq 'readiness' } | Select-Object -First 1
+                if (-not $readiness) { throw 'Readiness feature is missing from navigation.' }
                 $start=$watch.ElapsedMilliseconds
                 $nav.SelectedIndex=1
                 $nav.SelectedIndex=0
+                $nav.SelectedItem=$readiness
                 $state.NavigationMs=$watch.ElapsedMilliseconds-$start
                 if ($window.Tag.Active) { throw 'Navigation started work.' }
                 $state.ClickMs=$watch.ElapsedMilliseconds

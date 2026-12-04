@@ -18,9 +18,10 @@ function Get-WinCareDefaultPreferences {
     [OutputType([PSCustomObject])]
     param()
 
-    $defaultReports = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WinCare\Reports'
-    $defaultBackups = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WinCare\Backups'
-    $defaultDb = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LSDR\History\lsdr-history.db'
+    $localRoot = Get-WinCareLocalAppDataPath
+    $defaultReports = Join-Path $localRoot 'WinCare\Reports'
+    $defaultBackups = Join-Path $localRoot 'WinCare\Backups'
+    $defaultDb = Join-Path $localRoot 'LSDR\History\lsdr-history.db'
 
     return [PSCustomObject]@{
         schemaVersion = $script:PreferencesSchemaVersion
@@ -107,7 +108,7 @@ function Get-WinCarePreferencesPath {
         $null = Resolve-WinCareLocalPath -Path $parent -Directory
         return $full
     }
-    $local = Resolve-WinCareLocalPath -Path ([Environment]::GetFolderPath('LocalApplicationData')) -Directory
+    $local = Get-WinCareLocalAppDataPath
     $dir = Join-Path $local 'WinCare'
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $null = [IO.Directory]::CreateDirectory($dir) }
     $dir = Resolve-WinCareLocalPath -Path $dir -Directory

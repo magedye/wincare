@@ -87,7 +87,7 @@ function Invoke-WinCareDiagnostics {
     foreach ($name in @('Security','Storage','Config','Contracts','ModuleRegistry','ModuleRunner','Audit','Bootstrap','DiagnosticsEngine','Comparison')) {
         Import-Module (Join-Path $Proof.Root "Core/$name.psm1") -Scope Global -DisableNameChecking -ErrorAction Stop
     }
-    $dataRoot=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WinCare/LSDR'
+    $dataRoot=Join-Path (Get-WinCareLocalAppDataPath) 'WinCare/LSDR'
     if (-not (Test-LsdrPathSafe -Path $dataRoot)) { throw 'The WinCare diagnostic data folder is unsafe.' }
     $config=Get-LsdrEffectiveConfig
     if ($Route -eq 'Connections') { return (Get-WinCareConnections -DataRoot $dataRoot -Config $config -Options $Options) }

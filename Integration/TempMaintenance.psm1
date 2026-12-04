@@ -4,7 +4,7 @@ Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking -Erro
 Import-Module (Join-Path $PSScriptRoot 'CustodyFile.psm1') -DisableNameChecking -ErrorAction Stop
 
 function Get-WinCareUserTempRoot {
-    $local=[Environment]::GetFolderPath('LocalApplicationData')
+    $local = Get-WinCareLocalAppDataPath
     return (Resolve-WinCareLocalPath -Path (Join-Path $local 'Temp') -Directory)
 }
 

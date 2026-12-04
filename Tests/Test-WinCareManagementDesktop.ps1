@@ -5,6 +5,9 @@ param([Parameter(Mandatory)][string]$AppRoot,[Parameter(Mandatory)][string]$Fixt
     [switch]$HostOnly,[switch]$VerifyFileExtensions,[switch]$TempFixture,[switch]$MsiFixture)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+$sandbox=Join-Path ([IO.Path]::GetTempPath()) ('wincare-management-'+[Guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path (Join-Path $sandbox 'LSDR/History'),(Join-Path $sandbox 'WinCare') -Force
+$env:LOCALAPPDATA=$sandbox
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'Use Windows PowerShell 5.1 in STA.'
 }

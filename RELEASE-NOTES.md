@@ -1,6 +1,6 @@
 # WinCare 4.3.0-rc.1
 
-WinCare `4.3.0-rc.1` pins and verifies LSDR `0.3.0-rc.1` (`2cd6dff8be5cf67f4abcd9a5e24978dd078536c2`) and introduces integrated reliability, performance, UX, Settings Center, Favorites, and shared local SQLite historical persistence improvements.
+WinCare `4.3.0-rc.1` pins and verifies LSDR `0.3.0-rc.1` (`e12643acc83241621b3637502be89194c2821572`) and introduces integrated reliability, performance, UX, Settings Center, Favorites, and shared local SQLite historical persistence improvements.
 
 - **Critical Reliability & Safety Fixes**: Cross-month and segmented audit/recovery discovery across all active `*.recovery` files and `audit-YYYY-MM.partNNN.jsonl` segments without silent `GENESIS` resets; handle-bound custody file checks (`GetFileInformationByHandleEx`); `ServiceController` disposal; absent Explorer preference restoration (`RestoreToAbsent`); expired action-plan cleanup; GA and RC semantic version validation; and ShareSafe report privacy protection across LSDR report formats.
 - **Performance Improvements**: Tamper-aware in-session engine proof reuse for read-only requests (full un-cached verification retained for `Package` and `ActionApply`), faster package/workspace path validation, bounded diagnostic parallelism in LSDR `0.3.0-rc.1` (isolating CPU/Memory modules serially), and faster WPF startup and cached navigation.

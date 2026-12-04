@@ -8,6 +8,9 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+$sandbox=Join-Path ([IO.Path]::GetTempPath()) ('wincare-unified-'+[Guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path (Join-Path $sandbox 'LSDR/History'),(Join-Path $sandbox 'WinCare') -Force
+$env:LOCALAPPDATA=$sandbox
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Use Windows PowerShell 5.1 in STA.' }
 if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
 $fixture=(Resolve-Path -LiteralPath $FixtureRoot).ProviderPath

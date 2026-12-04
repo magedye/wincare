@@ -1,6 +1,6 @@
 # WinCare unified desktop coverage
 
-Current release candidate WinCare `4.3.0-rc.1` pins LSDR `0.3.0-rc.1` (`2cd6dff8be5cf67f4abcd9a5e24978dd078536c2`). Prior published baseline WinCare `4.2.0-rc.4` (`8e34e33a65b7cced706643eeeaac47ba73a1c3d9`) pinned LSDR `0.2.0-rc.7` (`adfa5c0f7b7440511748f79eca62dc98f19c9765`).
+Current release candidate WinCare `4.3.0-rc.1` pins LSDR `0.3.0-rc.1` (`e12643acc83241621b3637502be89194c2821572`). Prior published baseline WinCare `4.2.0-rc.4` (`8e34e33a65b7cced706643eeeaac47ba73a1c3d9`) pinned LSDR `0.2.0-rc.7` (`adfa5c0f7b7440511748f79eca62dc98f19c9765`).
 
 ## New in 4.3.0-rc.1
 

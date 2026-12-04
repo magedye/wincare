@@ -313,7 +313,7 @@ function Invoke-WinCareHistoryOperation {
                 $sources = @($InputValue)
             }
             else {
-                $local = [Environment]::GetFolderPath('LocalApplicationData')
+                $local = Get-WinCareLocalAppDataPath
                 foreach ($cand in @((Join-Path $local 'LSDR'), (Join-Path $local 'WinCare\LSDR'), (Join-Path $local 'WinCare\Actions-v1'))) {
                     if (Test-Path -LiteralPath $cand -PathType Container) { $sources += $cand }
                 }

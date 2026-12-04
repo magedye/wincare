@@ -44,17 +44,21 @@ try {
             $stem='WinCare-'+$Feature+'-'+[guid]::NewGuid().ToString('N')
             if ($packet.PSObject.Properties['scan']) {
                 Import-Module (Join-Path $proof.Root 'Core/Reporting.psm1') -DisableNameChecking
+                $privacy = [pscustomobject]@{defaultExportMode=if($prefs.reports.shareSafeMasking){'ShareSafe'}else{'Internal'};maskUserName=[bool]$prefs.reports.shareSafeMasking;maskMachineName=[bool]$prefs.reports.shareSafeMasking;maskIpAddressesInShareSafe=[bool]$prefs.reports.shareSafeMasking}
                 $files=[ordered]@{}
                 foreach ($format in @('Json','Html','Text')) {
                     $extension=if ($format -eq 'Text') {'txt'} else {$format.ToLowerInvariant()}
                     $path=Join-Path $destination ($stem+'.'+$extension)
-                    Export-LsdrReport -ScanResult $packet.scan -Format $format -OutputPath $path | Out-Null
+                    Export-LsdrReport -ScanResult $packet.scan -Format $format -OutputPath $path -PrivacyConfig $privacy | Out-Null
                     $files[$format]=$path
                 }
             } else {
+                Import-Module (Join-Path $proof.Root 'Core/Security.psm1') -DisableNameChecking
                 Import-Module (Join-Path $proof.Root 'Core/Storage.psm1') -DisableNameChecking
+                $privacy = [pscustomobject]@{maskUserName=[bool]$prefs.reports.shareSafeMasking;maskMachineName=[bool]$prefs.reports.shareSafeMasking;maskIpAddressesInShareSafe=[bool]$prefs.reports.shareSafeMasking}
+                $safePacket = Protect-LsdrObject -InputObject $packet -PrivacyConfig $privacy
                 $path=Join-Path $destination ($stem+'.json')
-                Write-LsdrJsonAtomic -InputObject $packet -Path $path -Depth 32
+                Write-LsdrJsonAtomic -InputObject $safePacket -Path $path -Depth 32
                 $files=[pscustomobject]@{Json=$path}
             }
         }
@@ -269,7 +273,7 @@ try {
 
     # Auto-persist eligible read-only observations into shared SQLite history store.
     if ($prefs.dataStorage.autoSaveHistory -and $status -in @('Completed','Partial') -and
-        $definition.Route -notin @('Package','Dashboard','Favorites','Settings','History','ActionPreview','ActionApply','ActionHistory','Maintenance','DiagnosticCatalog','Management','Runs','Run','Baseline','CompareRuns','TemporaryFiles','CleanupReview')) {
+        $definition.Route -notin @('Package','Dashboard','Favorites','Settings','HistoryData','ActionPreview','ActionApply','ActionHistory','Maintenance','DiagnosticCatalog','Management','Runs','Run','Baseline','CompareRuns','TemporaryFiles','CleanupReview')) {
         try {
             if ($null -eq $engineProof) { $engineProof = Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof }
             Save-WinCareObservationToHistory -Proof $engineProof -FeatureId $Feature -Response $responseObj | Out-Null

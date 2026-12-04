@@ -44,6 +44,26 @@ Describe 'WinCare Engine Pinning & Safe Local Path Validation (Engine.psm1)' {
         { Resolve-WinCareLocalPath -Path '\\server\share\file.txt' } | Should -Throw '*absolute local path*'
         { Resolve-WinCareLocalPath -Path 'relative\path.txt' } | Should -Throw '*absolute local path*'
     }
+
+    It 'Rejects runtime .json and .psm1 tampering under AllowSessionReuse with unchanged PACKAGE-MANIFEST' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('wc-eng-tamper-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $packagedEngine = Join-Path (Split-Path $PSScriptRoot -Parent) 'Engine\LSDR'
+            if (Test-Path -LiteralPath (Join-Path $packagedEngine 'PACKAGE-MANIFEST.json')) {
+                Copy-Item -LiteralPath "$packagedEngine\*" -Destination $tmp -Recurse -Force
+            } else {
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [IO.Compression.ZipFile]::ExtractToDirectory('D:\APP\LSDR\release-0.3.0-rc.1-final\packages\LSDR-0.3.0-rc.1-Standard.zip', $tmp)
+            }
+            $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile Standard -AllowSessionReuse
+            $cfgFile = Join-Path $tmp 'Modules\Remediations\ClearWindowsUpdateDownloadCache\module.json'
+            [IO.File]::WriteAllText($cfgFile, ([IO.File]::ReadAllText($cfgFile) + "`r`n"))
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile Standard -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+        }
+        finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 Describe 'WinCare Settings, Preferences, Favorites & Saved View Presets (Settings.psm1)' {
@@ -123,7 +143,17 @@ Describe 'WinCare WPF Design System & Presentation Logic (Theme.psm1 & DesktopLo
         $light.WindowBg | Should -Not -Be $dark.WindowBg
     }
 
-    It 'Provides specialized columns, KPI cards, and human-readable structured evidence' {
+    It 'Provides specialized columns for every catalog feature, KPI cards, and human-readable structured evidence' {
+        $cat = Get-WinCareCatalog
+        foreach ($item in $cat.Items) {
+            $cols = Get-WinCareColumnProfile -FeatureId $item.Id -ViewMode Structured
+            $cols.Count | Should -BeGreaterOrEqual 4
+            $headers = ($cols | ForEach-Object Header) -join '|'
+            $headers | Should -Not -Be 'Kind|Name|Source|Status|Detail' -Because "Feature '$($item.Id)' must use a purpose-specific template"
+        }
+        $fallback = Get-WinCareColumnProfile -FeatureId 'diagnostics' -ViewMode Detailed
+        (($fallback | ForEach-Object Header) -join '|') | Should -Be 'Kind|Name|Source|Status|Detail'
+
         $svcCols = Get-WinCareColumnProfile -FeatureId 'windows-services'
         $svcCols[1].Header | Should -Be 'Service Name'
 
@@ -161,5 +191,14 @@ Describe 'WinCare Handle-Bound Custody File Check (CustodyFile.psm1)' {
         finally {
             Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'WinCare Service Target Validation & Action Lifecycle Safeguards' {
+    It 'Rejects Mode:-prefixed service operations and enforces Desktop.psm1 without Mode: prefix' {
+        Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'Integration\ManagementTargets.psm1') -Force -DisableNameChecking
+        { Get-WinCareWindowsActionReview -Id 'WinCare.Service.Manage' -Target 'W32Time|Mode:Automatic' } | Should -Throw '*supported service operation*'
+        $desktopSrc = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'Integration\Desktop.psm1'))
+        $desktopSrc | Should -Not -Match 'Mode:(?:Automatic|Manual|Disabled)'
     }
 }

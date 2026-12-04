@@ -5,25 +5,35 @@ $script:ExpectedSigner = '64151D531E7D16326C56788BA665C7B413563AC4'
 $script:EnginePins = @{
     Standard = @{
         Manifest     = 'PACKAGE-MANIFEST.json'
-        ManifestHash = '0E88ACAE2FE0879120BAFDBBC6F2A0033F5004ED4ADD29280F0CB7F543383462'
+        ManifestHash = '1CCC3A3A9F629DC6F848676FC3A09B5ECF064F332EE352C08F253758DC66B32F'
         VerifierHash = '75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B'
-        ZipSha256    = '05A07570FFDB8D819DD9972D15948734E31AC256B34482793991336CF624DC13'
+        ZipSha256    = '8D637FDBF99F17A2444613165EFE614D4ED619ABA675291F22D7564622B3B981'
     }
     Signed = @{
         Manifest     = 'SIGNED-MANIFEST.json'
-        ManifestHash = '169E581DED050F18A53F21975FE95D6C7B2730D657252C8C2AD1E6964A2B804D'
+        ManifestHash = '4552CCC0F1528CB7AD46E6E70BF2539010BCF1B704AA76BAFF63747EDA6D8AA6'
         VerifierHash = 'DBF9633F6C272AD0864B6590C8E5D31CC0BC76A886E0F3CF03ACACF6EAFDD8A0'
-        ZipSha256    = 'B5567B2CD824AF68F379EBF37772F8DB2BAC5FFD709BBAF50FB4801810842794'
+        ZipSha256    = '26366104DD0DBA1690FBE43B34CE61E2732912CE2C0C4A76BF09882B3FE21085'
     }
 }
 $script:EngineRelease = '0.3.0-rc.1'
-$script:EngineSourceCommit = '2cd6dff8be5cf67f4abcd9a5e24978dd078536c2'
+$script:EngineSourceCommit = 'e12643acc83241621b3637502be89194c2821572'
 $script:SessionEngineCache = @{}
 
 function Get-WinCareEnginePin {
     [CmdletBinding()]
     param([Alias('Profile')][ValidateSet('Standard','Signed')][string]$DistributionProfile = $script:DistributionProfile)
     return [pscustomobject]($script:EnginePins[$DistributionProfile].Clone())
+}
+
+function Get-WinCareLocalAppDataPath {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        return (Resolve-WinCareLocalPath -Path $env:LOCALAPPDATA -Directory)
+    }
+    return (Resolve-WinCareLocalPath -Path ([Environment]::GetFolderPath('LocalApplicationData')) -Directory)
 }
 
 function Resolve-WinCareLocalPath {
@@ -52,12 +62,10 @@ function Get-WinCareExecutableStamps {
     foreach ($entry in $Files) {
         $rel = [string]$entry.path
         $ext = [IO.Path]::GetExtension($rel)
-        if ($ext -notin @('.ps1','.psm1','.psd1','.dll')) { continue }
-        $full = Join-Path $Root $rel
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
-        $fi = Get-Item -LiteralPath $full -Force -ErrorAction Stop
-        if ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $null }
-        $stamps[$rel] = "$($fi.Length)|$($fi.LastWriteTimeUtc.Ticks)"
+        # Cover executables AND manifest/config/module JSON files so config tampering never slips past reuse.
+        if ($ext -notin @('.ps1','.psm1','.psd1','.dll','.json')) { continue }
+        $full = Resolve-WinCareLocalPath -Path (Join-Path $Root $rel)
+        $stamps[$rel] = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash
     }
     return $stamps
 }
@@ -68,11 +76,12 @@ function Test-WinCareSessionProofReusable {
     if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash -ne $Pin.ManifestHash -or
         (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash -ne $Pin.VerifierHash) { return $false }
     foreach ($kv in $Cached.Stamps.GetEnumerator()) {
-        $full = Join-Path $Root $kv.Key
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $false }
-        $fi = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
-        if ($null -eq $fi -or ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
-        if ("$($fi.Length)|$($fi.LastWriteTimeUtc.Ticks)" -ne $kv.Value) { return $false }
+        $rawPath = Join-Path $Root $kv.Key
+        try {
+            $safePath = Resolve-WinCareLocalPath -Path $rawPath
+        }
+        catch { return $false }
+        if ((Get-FileHash -LiteralPath $safePath -Algorithm SHA256).Hash -ne $kv.Value) { return $false }
     }
     return $true
 }
@@ -179,4 +188,4 @@ function Read-WinCareInspectorReport {
     return (Protect-WIObject -InputObject $packet)
 }
 
-Export-ModuleMember -Function Get-WinCareEnginePin,Resolve-WinCareLocalPath,Confirm-WinCareEngine,Invoke-WinCareInspector,Read-WinCareInspectorReport
+Export-ModuleMember -Function Get-WinCareEnginePin,Get-WinCareLocalAppDataPath,Resolve-WinCareLocalPath,Confirm-WinCareEngine,Invoke-WinCareInspector,Read-WinCareInspectorReport

@@ -12,7 +12,7 @@ function ConvertTo-WinCareRecordRow {
     $values=@{}
     foreach ($key in @('Kind','Name','DisplayName','GroupLabel','Label','Terminal','Project','ProjectPath','Source','Detail','State','Status','Id',
             'SentBytes','ReceivedBytes','Confidence','Attribution','Reason','ChangeType','RecordId','EndpointId','ChildId','targetKey','metricId','value','unit','evidenceId','Evidence',
-            'ObservedUtc','Risk','Approval','AuditPeriod','IsHistorical','ActionId','ActionTarget','PurgeTarget','Reference')) {
+            'ObservedUtc','timestampUtc','observed_utc','completedAtUtc','Risk','riskLevel','severity','Approval','AuditPeriod','IsHistorical','ActionId','ActionTarget','PurgeTarget','Reference')) {
         $property=$Entry.PSObject.Properties[$key]
         if ($property) { $values[$key]=$property.Value }
     }
@@ -27,6 +27,8 @@ function ConvertTo-WinCareRecordRow {
     if ($values.ContainsKey('SentBytes')) { $detail="Sent $($values['SentBytes']) B, received $($values['ReceivedBytes']) B" }
     if ($values.ContainsKey('metricId')) { $detail="$($values['value']) $($values['unit'])" }
     if ($detail -is [string] -and $detail.Length -gt 320) { $detail=$detail.Substring(0,320)+'...' }
+    $observed = @($values['ObservedUtc'],$values['timestampUtc'],$values['observed_utc'],$values['completedAtUtc'] | Where-Object { $_ } | Select-Object -First 1) -join ''
+    $risk = @($values['Risk'],$values['riskLevel'],$values['severity'] | Where-Object { $_ } | Select-Object -First 1) -join ''
     [pscustomobject]@{
         Kind         = if ($Label -eq 'Snapshot change') {$Label} elseif ($values['Kind']) {$values['Kind']} else {$Label}
         Name         = if ($name) {$name} else {$Label}
@@ -34,8 +36,8 @@ function ConvertTo-WinCareRecordRow {
         State        = @($values['State'],$values['Status'],$values['ChangeType'],$values['Confidence'],$values['Attribution'] | Where-Object {$_} | Select-Object -First 1) -join ''
         Detail       = $detail
         Id           = $values['Id']
-        ObservedUtc  = $values['ObservedUtc']
-        Risk         = $values['Risk']
+        ObservedUtc  = $observed
+        Risk         = $risk
         IsHistorical = [bool]$values['IsHistorical']
         Raw          = if ($values['Evidence']) {$values['Evidence']} else {$Entry}
     }
@@ -100,103 +102,226 @@ function ConvertTo-WinCareRows {
     foreach ($entry in @($extension.evidence)) { ConvertTo-WinCareRecordRow -Entry $entry -Label 'Evidence' }
 }
 
+$script:WinCareColumnTemplates = @{
+    Overview = @(
+        @{ Header='Category'; Binding='Kind'; Width='130' }
+        @{ Header='Overview Item'; Binding='Name'; Width='2*' }
+        @{ Header='Origin'; Binding='Source'; Width='110' }
+        @{ Header='Status'; Binding='State'; Width='110' }
+        @{ Header='Summary'; Binding='Detail'; Width='3*' }
+    )
+    HistoryRuns = @(
+        @{ Header='Record Type'; Binding='Kind'; Width='135' }
+        @{ Header='Saved Run / Baseline'; Binding='Name'; Width='2*' }
+        @{ Header='Source App'; Binding='Source'; Width='110' }
+        @{ Header='Outcome'; Binding='State'; Width='105' }
+        @{ Header='Timestamp & Counts'; Binding='Detail'; Width='3*' }
+    )
+    Comparisons = @(
+        @{ Header='Diff / Section'; Binding='Kind'; Width='135' }
+        @{ Header='Target / Rule'; Binding='Name'; Width='2*' }
+        @{ Header='Scope / Origin'; Binding='Source'; Width='115' }
+        @{ Header='Delta / Change'; Binding='State'; Width='115' }
+        @{ Header='Comparison Summary'; Binding='Detail'; Width='3*' }
+    )
+    SettingsMatrix = @(
+        @{ Header='Section'; Binding='Kind'; Width='135' }
+        @{ Header='Preference Category'; Binding='Name'; Width='155' }
+        @{ Header='Status'; Binding='State'; Width='105' }
+        @{ Header='Active Configuration'; Binding='Detail'; Width='4*' }
+    )
+    FavoritesList = @(
+        @{ Header='Entry Type'; Binding='Kind'; Width='130' }
+        @{ Header='Pinned Feature / Preset'; Binding='Name'; Width='2*' }
+        @{ Header='Availability'; Binding='State'; Width='110' }
+        @{ Header='Purpose & Filter'; Binding='Detail'; Width='3*' }
+    )
+    DiagnosticsAndFindings = @(
+        @{ Header='Signal / Type'; Binding='Kind'; Width='125' }
+        @{ Header='Finding / Metric / Check'; Binding='Name'; Width='2*' }
+        @{ Header='Module / Provider'; Binding='Source'; Width='125' }
+        @{ Header='Severity / State'; Binding='State'; Width='115' }
+        @{ Header='Evidence Summary'; Binding='Detail'; Width='3*' }
+    )
+    CatalogCapabilities = @(
+        @{ Header='Capability Kind'; Binding='Kind'; Width='135' }
+        @{ Header='Module / Symptom / Entry'; Binding='Name'; Width='2*' }
+        @{ Header='Domain'; Binding='Source'; Width='115' }
+        @{ Header='Availability'; Binding='State'; Width='125' }
+        @{ Header='Scope & Constraints'; Binding='Detail'; Width='3*' }
+    )
+    ResourceTelemetry = @(
+        @{ Header='Telemetry Bucket'; Binding='Kind'; Width='135' }
+        @{ Header='Component / Sample'; Binding='Name'; Width='2*' }
+        @{ Header='Collector'; Binding='Source'; Width='110' }
+        @{ Header='Health / Level'; Binding='State'; Width='115' }
+        @{ Header='Measured Reading'; Binding='Detail'; Width='3*' }
+    )
+    ProcessesAndFamilies = @(
+        @{ Header='Entity Type'; Binding='Kind'; Width='135' }
+        @{ Header='Process / Application'; Binding='Name'; Width='2*' }
+        @{ Header='Collector'; Binding='Source'; Width='110' }
+        @{ Header='Attribution / State'; Binding='State'; Width='120' }
+        @{ Header='Executable Path & Origin'; Binding='Detail'; Width='3*' }
+    )
+    EventTimelines = @(
+        @{ Header='Timeline Entry'; Binding='Kind'; Width='135' }
+        @{ Header='Terminal / Actor'; Binding='Name'; Width='2*' }
+        @{ Header='Log Source'; Binding='Source'; Width='115' }
+        @{ Header='Activity / State'; Binding='State'; Width='115' }
+        @{ Header='Window, Ancestry & Count'; Binding='Detail'; Width='3*' }
+    )
+    ProjectsAndPackages = @(
+        @{ Header='Artifact / Ecosystem'; Binding='Kind'; Width='140' }
+        @{ Header='Project / Dependency'; Binding='Name'; Width='2*' }
+        @{ Header='Manifest / Source'; Binding='Source'; Width='120' }
+        @{ Header='Attribution'; Binding='State'; Width='115' }
+        @{ Header='Runtime, Version & Path'; Binding='Detail'; Width='3*' }
+    )
+    NetworkTopology = @(
+        @{ Header='Network Layer'; Binding='Kind'; Width='125' }
+        @{ Header='Endpoint / Interface'; Binding='Name'; Width='2*' }
+        @{ Header='Provider'; Binding='Source'; Width='110' }
+        @{ Header='State'; Binding='State'; Width='110' }
+        @{ Header='Address & Owner Context'; Binding='Detail'; Width='3*' }
+    )
+    ConnectionEndpoints = @(
+        @{ Header='Protocol / Metric'; Binding='Kind'; Width='120' }
+        @{ Header='Endpoint / Counter'; Binding='Name'; Width='2*' }
+        @{ Header='State'; Binding='State'; Width='110' }
+        @{ Header='Owning Process / Value'; Binding='Detail'; Width='3*' }
+    )
+    SrumUsage = @(
+        @{ Header='Usage Bucket'; Binding='Kind'; Width='130' }
+        @{ Header='Application / Period'; Binding='Name'; Width='2*' }
+        @{ Header='Status'; Binding='State'; Width='110' }
+        @{ Header='Exact Byte Totals'; Binding='Detail'; Width='3*' }
+    )
+    InstalledSoftware = @(
+        @{ Header='Package Type'; Binding='Kind'; Width='120' }
+        @{ Header='Installed Application'; Binding='Name'; Width='2*' }
+        @{ Header='Publisher / Store'; Binding='Source'; Width='125' }
+        @{ Header='Removal Scope'; Binding='State'; Width='120' }
+        @{ Header='Version & Registration'; Binding='Detail'; Width='3*' }
+    )
+    AutorunsAndTasks = @(
+        @{ Header='Registration Kind'; Binding='Kind'; Width='135' }
+        @{ Header='Entry / Task Name'; Binding='Name'; Width='2*' }
+        @{ Header='Hive / Task Path'; Binding='Source'; Width='125' }
+        @{ Header='State & Scope'; Binding='State'; Width='120' }
+        @{ Header='Command, Triggers & Eligibility'; Binding='Detail'; Width='3*' }
+    )
+    ServicesControl = @(
+        @{ Header='Service Kind'; Binding='Kind'; Width='115' }
+        @{ Header='Service Name'; Binding='Name'; Width='2*' }
+        @{ Header='Provider'; Binding='Source'; Width='110' }
+        @{ Header='Running State'; Binding='State'; Width='120' }
+        @{ Header='Startup Mode & Eligibility'; Binding='Detail'; Width='3*' }
+    )
+    StorageAndCleanup = @(
+        @{ Header='Item Class'; Binding='Kind'; Width='130' }
+        @{ Header='Target / Cache Artifact'; Binding='Name'; Width='2*' }
+        @{ Header='Boundary / Scope'; Binding='Source'; Width='120' }
+        @{ Header='Review Status'; Binding='State'; Width='115' }
+        @{ Header='Size, Path & Exclusions'; Binding='Detail'; Width='3*' }
+    )
+    WindowsPreferences = @(
+        @{ Header='Preference Type'; Binding='Kind'; Width='135' }
+        @{ Header='Windows Setting'; Binding='Name'; Width='2*' }
+        @{ Header='Registry Scope'; Binding='Source'; Width='120' }
+        @{ Header='Current Value'; Binding='State'; Width='115' }
+        @{ Header='Behavior & Recovery'; Binding='Detail'; Width='3*' }
+    )
+    EngineAndMaintenance = @(
+        @{ Header='Verification / Fix'; Binding='Kind'; Width='135' }
+        @{ Header='Proof / Remediation'; Binding='Name'; Width='2*' }
+        @{ Header='Authority / Profile'; Binding='Source'; Width='120' }
+        @{ Header='Readiness / Risk'; Binding='State'; Width='125' }
+        @{ Header='Digest, Preconditions & Notes'; Binding='Detail'; Width='3*' }
+    )
+    ActionLifecycle = @(
+        @{ Header='Lifecycle Stage'; Binding='Kind'; Width='135' }
+        @{ Header='Action / Target'; Binding='Name'; Width='2*' }
+        @{ Header='Outcome / State'; Binding='State'; Width='120' }
+        @{ Header='Risk'; Binding='Risk'; Width='85' }
+        @{ Header='Verification, Timestamp & Period'; Binding='Detail'; Width='2*' }
+    )
+    GenericFallback = @(
+        @{ Header='Kind'; Binding='Kind'; Width='115' }
+        @{ Header='Name'; Binding='Name'; Width='2*' }
+        @{ Header='Source'; Binding='Source'; Width='120' }
+        @{ Header='Status'; Binding='State'; Width='110' }
+        @{ Header='Detail'; Binding='Detail'; Width='3*' }
+    )
+}
+
+$script:WinCareFeatureTemplateMap = @{
+    'dashboard'          = 'Overview'
+    'favorites'          = 'FavoritesList'
+    'history-data'       = 'HistoryRuns'
+    'runs'               = 'HistoryRuns'
+    'run'                = 'HistoryRuns'
+    'baseline'           = 'HistoryRuns'
+    'compare-runs'       = 'Comparisons'
+    'compare'            = 'Comparisons'
+    'open-snapshot'      = 'Comparisons'
+    'report'             = 'Comparisons'
+    'settings'           = 'SettingsMatrix'
+    'readiness'          = 'DiagnosticsAndFindings'
+    'diagnostics'        = 'DiagnosticsAndFindings'
+    'scenario'           = 'DiagnosticsAndFindings'
+    'diagnostic-catalog' = 'CatalogCapabilities'
+    'management'         = 'CatalogCapabilities'
+    'system'             = 'ResourceTelemetry'
+    'resources'          = 'ResourceTelemetry'
+    'inventory'          = 'ProcessesAndFamilies'
+    'search'             = 'ProcessesAndFamilies'
+    'record'             = 'ProcessesAndFamilies'
+    'script-inspection'  = 'ProcessesAndFamilies'
+    'history'            = 'EventTimelines'
+    'watch'              = 'EventTimelines'
+    'projects'           = 'ProjectsAndPackages'
+    'project-packages'   = 'ProjectsAndPackages'
+    'network'            = 'NetworkTopology'
+    'port'               = 'NetworkTopology'
+    'connections'        = 'ConnectionEndpoints'
+    'srum'               = 'SrumUsage'
+    'applications'       = 'InstalledSoftware'
+    'startup-items'      = 'AutorunsAndTasks'
+    'scheduled-tasks'    = 'AutorunsAndTasks'
+    'windows-services'   = 'ServicesControl'
+    'workspace'          = 'StorageAndCleanup'
+    'cleanup-review'     = 'StorageAndCleanup'
+    'temporary-files'    = 'StorageAndCleanup'
+    'windows-settings'   = 'WindowsPreferences'
+    'maintenance'        = 'EngineAndMaintenance'
+    'package'            = 'EngineAndMaintenance'
+    'action-history'     = 'ActionLifecycle'
+    'action-preview'     = 'ActionLifecycle'
+    'action-apply'       = 'ActionLifecycle'
+}
+
 function Get-WinCareColumnProfile {
     <#
     .SYNOPSIS
-        Returns data-appropriate column headers and widths for each specialized WinCare feature.
+        Returns reusable, data-appropriate column templates for every WinCare feature,
+        retaining the generic schema only when Detailed/Generic fallback is explicitly selected.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
-    param([Parameter(Mandatory)][string]$FeatureId)
+    param(
+        [Parameter(Mandatory)][string]$FeatureId,
+        [ValidateSet('Structured','Compact','Detailed')][string]$ViewMode = 'Structured'
+    )
 
-    switch ($FeatureId) {
-        'dashboard' {
-            return @(
-                @{ Header='Category'; Binding='Kind'; Width='130' }
-                @{ Header='Overview Item'; Binding='Name'; Width='2*' }
-                @{ Header='Origin'; Binding='Source'; Width='110' }
-                @{ Header='Status'; Binding='State'; Width='110' }
-                @{ Header='Summary'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'history-data' {
-            return @(
-                @{ Header='Record Type'; Binding='Kind'; Width='130' }
-                @{ Header='Saved Run / Baseline'; Binding='Name'; Width='2*' }
-                @{ Header='Source App'; Binding='Source'; Width='110' }
-                @{ Header='Outcome'; Binding='State'; Width='105' }
-                @{ Header='Timestamp & Counts'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'windows-services' {
-            return @(
-                @{ Header='Type'; Binding='Kind'; Width='110' }
-                @{ Header='Service Name'; Binding='Name'; Width='2*' }
-                @{ Header='Source'; Binding='Source'; Width='120' }
-                @{ Header='State'; Binding='State'; Width='120' }
-                @{ Header='Startup & Eligibility'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'network' {
-            return @(
-                @{ Header='Layer'; Binding='Kind'; Width='125' }
-                @{ Header='Endpoint / Interface'; Binding='Name'; Width='2*' }
-                @{ Header='Provider'; Binding='Source'; Width='110' }
-                @{ Header='State'; Binding='State'; Width='110' }
-                @{ Header='Address & Context'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'connections' {
-            return @(
-                @{ Header='Type'; Binding='Kind'; Width='105' }
-                @{ Header='Protocol & Endpoint'; Binding='Name'; Width='2*' }
-                @{ Header='State'; Binding='State'; Width='110' }
-                @{ Header='Owning Process'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'srum' {
-            return @(
-                @{ Header='Bucket'; Binding='Kind'; Width='130' }
-                @{ Header='Application / Period'; Binding='Name'; Width='2*' }
-                @{ Header='Status'; Binding='State'; Width='110' }
-                @{ Header='Exact Byte Totals'; Binding='Detail'; Width='3*' }
-            )
-        }
-        'action-history' {
-            return @(
-                @{ Header='Record'; Binding='Kind'; Width='130' }
-                @{ Header='Action'; Binding='Name'; Width='2*' }
-                @{ Header='Result'; Binding='State'; Width='115' }
-                @{ Header='Risk'; Binding='Risk'; Width='85' }
-                @{ Header='Timestamp & Period'; Binding='Detail'; Width='2*' }
-            )
-        }
-        'settings' {
-            return @(
-                @{ Header='Section'; Binding='Kind'; Width='130' }
-                @{ Header='Category'; Binding='Name'; Width='150' }
-                @{ Header='Status'; Binding='State'; Width='105' }
-                @{ Header='Active Configuration'; Binding='Detail'; Width='4*' }
-            )
-        }
-        'favorites' {
-            return @(
-                @{ Header='Type'; Binding='Kind'; Width='130' }
-                @{ Header='Pinned Feature / Preset'; Binding='Name'; Width='2*' }
-                @{ Header='Status'; Binding='State'; Width='100' }
-                @{ Header='Description'; Binding='Detail'; Width='3*' }
-            )
-        }
-        default {
-            return @(
-                @{ Header='Kind'; Binding='Kind'; Width='115' }
-                @{ Header='Name'; Binding='Name'; Width='2*' }
-                @{ Header='Source'; Binding='Source'; Width='120' }
-                @{ Header='Status'; Binding='State'; Width='110' }
-                @{ Header='Detail'; Binding='Detail'; Width='3*' }
-            )
-        }
+    if ($ViewMode -eq 'Detailed') {
+        return $script:WinCareColumnTemplates['GenericFallback']
     }
+    if ($script:WinCareFeatureTemplateMap.ContainsKey($FeatureId)) {
+        $tplName = $script:WinCareFeatureTemplateMap[$FeatureId]
+        return $script:WinCareColumnTemplates[$tplName]
+    }
+    return $script:WinCareColumnTemplates['GenericFallback']
 }
 
 function Format-WinCareStructuredEvidence {
