@@ -37,9 +37,9 @@ $stage=Join-Path $output $leaf
 $artifact=Join-Path $output ($leaf+'.zip')
 $receipt=Join-Path $output ($leaf+'.json')
 if ((Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $artifact) -or (Test-Path -LiteralPath $receipt)) { throw 'Specify a fresh output directory.' }
-$null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Config'),(Join-Path $stage 'Docs'),(Join-Path $stage 'Docs/Qualification'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
+$null=New-Item -ItemType Directory -Path $stage,(Join-Path $stage 'Configuration'),(Join-Path $stage 'Docs'),(Join-Path $stage 'Docs/Qualification'),(Join-Path $stage 'Desktop'),(Join-Path $stage 'Engine'),(Join-Path $stage 'Tests')
 $qualDoc = "Docs/Qualification/WinCare-$($catalog.Version).md"
-$packageFiles = @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Config/Apps.json','Config/Features.json',
+$packageFiles = @('WinCare.ps1','Run.bat','LICENSE','NOTICE.md','README.md','RELEASE-NOTES.md','Configuration/Apps.json','Configuration/Features.json',
     'Docs/Unified-UI-Coverage.md','Docs/Management-Coverage.md','Tests/Test-WinCareDesktop.ps1','Tests/Test-WinCareCandidate.ps1',
     'Tests/WinCare.Integration.Tests.ps1')
 if (Test-Path -LiteralPath (Join-Path $root $qualDoc) -PathType Leaf) { $packageFiles += $qualDoc }
