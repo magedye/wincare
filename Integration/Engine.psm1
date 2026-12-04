@@ -5,9 +5,9 @@ $script:ExpectedSigner = '64151D531E7D16326C56788BA665C7B413563AC4'
 $script:EnginePins = @{
     Standard = @{
         Manifest     = 'PACKAGE-MANIFEST.json'
-        ManifestHash = '1CCC3A3A9F629DC6F848676FC3A09B5ECF064F332EE352C08F253758DC66B32F'
+        ManifestHash = '51622D21AE45AB2BE9EE26C775019806077F1E6FF986F0777089C98E43772099'
         VerifierHash = '75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B'
-        ZipSha256    = '8D637FDBF99F17A2444613165EFE614D4ED619ABA675291F22D7564622B3B981'
+        ZipSha256    = '0727602127a5468d47ad11efac8affcabbc22257f9618a68b30d1f215f9934c8'
     }
     Signed = @{
         Manifest     = 'SIGNED-MANIFEST.json'
@@ -16,8 +16,8 @@ $script:EnginePins = @{
         ZipSha256    = '26366104DD0DBA1690FBE43B34CE61E2732912CE2C0C4A76BF09882B3FE21085'
     }
 }
-$script:EngineRelease = '0.3.0-rc.1'
-$script:EngineSourceCommit = 'e12643acc83241621b3637502be89194c2821572'
+$script:EngineRelease = '0.3.0-rc.2'
+$script:EngineSourceCommit = '7b1562392c034a9a90b551bfa8f649b6c3a4a6c0'
 $script:SessionEngineCache = @{}
 
 function Get-WinCareEnginePin {
