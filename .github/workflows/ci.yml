@@ -1,0 +1,65 @@
+name: LSDR CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Static Analysis, Pester, Inspector & Deterministic Package
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install PSScriptAnalyzer and Pester 5+
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -Confirm:$false
+          Install-Module -Name Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -Confirm:$false
+
+      - name: Run LSDR static analysis
+        shell: pwsh
+        run: ./Tools/Invoke-LsdrStaticAnalysis.ps1
+
+      - name: Run Pester Unit, Contract, Safety and HistoryStore suites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -MinimumVersion 5.0
+          $cfg = New-PesterConfiguration
+          $cfg.Run.Path = @('./Tests/Unit', './Tests/Contract', './Tests/Safety')
+          $cfg.Run.ExcludePath = @('./Tests/Unit/DiagnosticModules.Executed.Tests.ps1')
+          $cfg.Run.Exit = $true
+          $cfg.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $cfg
+
+      - name: Run Windows Inspector Harness on Windows PowerShell 5.1
+        shell: powershell
+        run: ./Tests/Inspector/Run-Tests.ps1 -Quiet
+
+      - name: Build deterministic Standard release package and verify manifest
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'lsdr-ci-pkg'
+          $extract = Join-Path $env:RUNNER_TEMP 'lsdr-ci-extracted'
+          $manifest = & ./Tools/Build-Release.ps1 -OutputDirectory $out -ReleaseCandidate '0.3.0-rc.1'
+          Expand-Archive -LiteralPath (Join-Path $out $manifest.zipFileName) -DestinationPath $extract -Force
+          $proof = & (Join-Path $extract 'Tools/Test-WindowsInspectorPackage.ps1') -PackageRoot $extract
+          if (-not $proof.isValid -or $proof.hashStatus -ne 'Passed') {
+              throw ("Package verification failed: " + ($proof.errors -join '; '))
+          }
+          Write-Output "Verified Standard package: $($manifest.zipFileName) SHA256=$($manifest.sha256)"

@@ -1,0 +1,11 @@
+# Preserve quarantined and as-received aggregate scripts byte-for-byte.
+/Legacy/** -text
+/Legacy/**/*.ps1 -diff
+/Reference/System-Diagnostics(1)(1).ps1 -text
+/Reference/SystemResourceDiagnostic_v6(1).ps1 -text
+
+# Never apply text conversion to authoritative/package archives.
+*.zip binary
+/Reference export-ignore
+/Legacy export-ignore
+/Docs/Qualification export-ignore
