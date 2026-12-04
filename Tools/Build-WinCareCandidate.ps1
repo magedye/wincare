@@ -10,7 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-Import-Module (Join-Path $root 'Integration/Engine.psm1') -DisableNameChecking
+Import-Module (Join-Path $root 'Desktop/Engine.psm1') -DisableNameChecking
 $zip=Resolve-WinCareLocalPath -Path $LsdrZip
 $pin=Get-WinCareEnginePin -DistributionProfile $DistributionProfile
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $pin.ZipSha256) { throw "The LSDR ZIP does not match the $DistributionProfile pin." }
@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$') { throw 'Cannot 
 $sourceEpoch=[string](& git -C $root show -s --format=%ct $commit)
 if ($LASTEXITCODE -ne 0 -or $sourceEpoch -notmatch '^\d+$') { throw 'Cannot identify the source timestamp.' }
 $sourceTime=[DateTimeOffset]::FromUnixTimeSeconds([long]$sourceEpoch)
-$catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Integration/Features.psd1')
+$catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $root 'Desktop/Features.psd1')
 $certificate=$null
 if ($DistributionProfile -eq 'Signed') {
     if ([string]::IsNullOrWhiteSpace($SignerThumbprint)) { throw 'Signed profile requires an explicit -SignerThumbprint.' }
@@ -46,10 +46,10 @@ if (Test-Path -LiteralPath (Join-Path $root $qualDoc) -PathType Leaf) { $package
 foreach ($file in $packageFiles) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
-Copy-Item -LiteralPath (Join-Path $root 'Integration') -Destination (Join-Path $stage 'Integration') -Recurse
+Copy-Item -LiteralPath (Join-Path $root 'Desktop') -Destination (Join-Path $stage 'Desktop') -Recurse
 $signedScriptCount=0
 if ($DistributionProfile -eq 'Signed') {
-    $adapter=Join-Path $stage 'Integration/Engine.psm1'
+    $adapter=Join-Path $stage 'Desktop/Engine.psm1'
     $source=[IO.File]::ReadAllText($adapter)
     $marker='$script:DistributionProfile = ''Standard'''
     if ([regex]::Matches($source,[regex]::Escape($marker)).Count -ne 1) { throw 'Cannot bind the Signed runtime profile.' }
