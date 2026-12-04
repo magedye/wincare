@@ -1,3 +1,58 @@
-LastUsedSettings.json
+# WinCare v2 unified .gitignore
+
+# Runtime data and local smoke runs (LSDR)
+/my-ibox/
+/.readme-smoke/
+/Runs/
+/Audit/
+/Baselines/
+/Reports/
+/Temp/
+
+# WinCare runtime data
 Logs/*
 Backups/*
+LastUsedSettings.json
+
+# Application data roots (not part of source)
+%LOCALAPPDATA%\LSDR\
+%LOCALAPPDATA%\WinCare\
+
+# Generated release artifacts
+/dist/
+
+# Authoritative specifications are committed as ZIP archives.
+# These folders are local scratch extractions and must not be committed.
+/Reference/LSDR_Agent_Handoff_v1.3/
+/Reference/LSDR_Technical_Documentation_v1.0/
+
+# Test and analysis output
+/TestResults/
+/.pester/
+*.coverage.xml
+test-results.xml
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+
+# Editor and operating-system state
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.user
+*.suo
+
+# Temporary and backup files
+*.tmp
+*.bak
+*~
+
+# Legacy quarantine (byte-for-byte preserved, never committed as executable)
+/Legacy/**/Incoming/
