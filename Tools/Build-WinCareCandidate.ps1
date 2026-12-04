@@ -46,7 +46,7 @@ if (Test-Path -LiteralPath (Join-Path $root $qualDoc) -PathType Leaf) { $package
 foreach ($file in $packageFiles) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $stage $file)
 }
-Copy-Item -LiteralPath (Join-Path $root 'Desktop') -Destination (Join-Path $stage 'Desktop') -Recurse
+Get-ChildItem -LiteralPath (Join-Path $root 'Desktop') | Copy-Item -Destination (Join-Path $stage 'Desktop') -Recurse
 $signedScriptCount=0
 if ($DistributionProfile -eq 'Signed') {
     $adapter=Join-Path $stage 'Desktop/Engine.psm1'
