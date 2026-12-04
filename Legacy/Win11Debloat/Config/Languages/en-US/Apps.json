@@ -1,0 +1,650 @@
+﻿{
+  "Clipchamp.Clipchamp": {
+    "FriendlyName": "Microsoft Clipchamp",
+    "Description": "Video editor from Microsoft"
+  },
+  "Microsoft.3DBuilder": {
+    "FriendlyName": "3D Builder",
+    "Description": "Basic 3D modeling software (discontinued)"
+  },
+  "Microsoft.549981C3F5F10": {
+    "FriendlyName": "Cortana",
+    "Description": "Microsoft Cortana voice assistant (discontinued)"
+  },
+  "Microsoft.BingFinance": {
+    "FriendlyName": "MSN Money",
+    "Description": "Finance news and tracking app from Microsoft"
+  },
+  "Microsoft.BingFoodAndDrink": {
+    "FriendlyName": "MSN Food & Drink",
+    "Description": "Recipes and food news (discontinued)"
+  },
+  "Microsoft.BingHealthAndFitness": {
+    "FriendlyName": "MSN Health & Fitness",
+    "Description": "Health and fitness tracking/news (discontinued)"
+  },
+  "Microsoft.BingNews": {
+    "FriendlyName": "Microsoft News",
+    "Description": "News aggregator app. Brings together breaking news, personalized article feeds, and global current events"
+  },
+  "Microsoft.BingSports": {
+    "FriendlyName": "MSN Sports",
+    "Description": "Sports news and scores (discontinued)"
+  },
+  "Microsoft.BingTranslator": {
+    "FriendlyName": "Microsoft Translator",
+    "Description": "Translation app from Microsoft (discontinued)"
+  },
+  "Microsoft.BingTravel": {
+    "FriendlyName": "MSN Travel",
+    "Description": "Travel planning and news (discontinued)"
+  },
+  "Microsoft.BingWeather": {
+    "FriendlyName": "MSN Weather",
+    "Description": "Weather forecast app from Microsoft"
+  },
+  "XP9CXNGPPJ97XX": {
+    "FriendlyName": "Microsoft Copilot",
+    "Description": "AI assistant integrated into Windows"
+  },
+  "Microsoft.Windows.AIHub": {
+    "FriendlyName": "Copilot+ AI Hub",
+    "Description": "Copilot+ AI Hub app (Windows 11 24H2+)"
+  },
+  "Microsoft.PCManager": {
+    "FriendlyName": "Microsoft PC Manager",
+    "Description": "Microsoft PC Manager system cleanup and optimization tool (often preinstalled)"
+  },
+  "Microsoft.Getstarted": {
+    "FriendlyName": "Get Started",
+    "Description": "Tips and introductory guide for Windows (Cannot be uninstalled in Windows 11)"
+  },
+  "Microsoft.Messaging": {
+    "FriendlyName": "Microsoft Messaging",
+    "Description": "Messaging app, often integrates with Skype (Largely discontinued)"
+  },
+  "Microsoft.Microsoft3DViewer": {
+    "FriendlyName": "3D Viewer",
+    "Description": "Viewer for 3D models (discontinued)"
+  },
+  "Microsoft.MicrosoftJournal": {
+    "FriendlyName": "Microsoft Journal",
+    "Description": "Digital note-taking app optimized for pen input"
+  },
+  "Microsoft.MicrosoftOfficeHub": {
+    "FriendlyName": "Microsoft 365 Copilot (Office Hub)",
+    "Description": "Hub to access Microsoft 365 apps and documents"
+  },
+  "Microsoft.MicrosoftPowerBIForWindows": {
+    "FriendlyName": "Power BI",
+    "Description": "Business analytics service client (discontinued)"
+  },
+  "Microsoft.MicrosoftSolitaireCollection": {
+    "FriendlyName": "Microsoft Solitaire Collection",
+    "Description": "Collection of solitaire card games"
+  },
+  "Microsoft.MicrosoftStickyNotes": {
+    "FriendlyName": "Microsoft Sticky Notes",
+    "Description": "App for creating and syncing quick notes"
+  },
+  "Microsoft.MixedReality.Portal": {
+    "FriendlyName": "Mixed Reality Portal",
+    "Description": "Portal for Windows Mixed Reality headsets (deprecated)"
+  },
+  "Microsoft.NetworkSpeedTest": {
+    "FriendlyName": "Network Speed Test",
+    "Description": "Internet connection speed test utility"
+  },
+  "Microsoft.Office.OneNote": {
+    "FriendlyName": "OneNote for Windows 10 (Legacy)",
+    "Description": "Digital note-taking app (Universal Windows Platform version; discontinued)"
+  },
+  "Microsoft.Office.Sway": {
+    "FriendlyName": "Sway",
+    "Description": "Presentation and storytelling app"
+  },
+  "Microsoft.OneConnect": {
+    "FriendlyName": "One Connect",
+    "Description": "Mobile Operator management app (Replaced by Mobile Plans)"
+  },
+  "Microsoft.Print3D": {
+    "FriendlyName": "Print 3D",
+    "Description": "3D printing preparation software"
+  },
+  "Microsoft.PowerAutomateDesktop": {
+    "FriendlyName": "Power Automate",
+    "Description": "Desktop automation tool (RPA)"
+  },
+  "Microsoft.SkypeApp": {
+    "FriendlyName": "Skype (UWP)",
+    "Description": "Skype communication app, Universal Windows Platform version (discontinued)"
+  },
+  "Microsoft.Todos": {
+    "FriendlyName": "Microsoft To Do: Lists, Tasks & Reminders",
+    "Description": "To-do list and task management app"
+  },
+  "Microsoft.Windows.DevHome": {
+    "FriendlyName": "Dev Home",
+    "Description": "Developer dashboard and tool configuration utility (discontinued)"
+  },
+  "Microsoft.WindowsAlarms": {
+    "FriendlyName": "Windows Clock",
+    "Description": "App for alarms, timers, stopwatch, and focus sessions"
+  },
+  "Microsoft.WindowsFeedbackHub": {
+    "FriendlyName": "Feedback Hub",
+    "Description": "App for providing feedback to Microsoft on Windows"
+  },
+  "Microsoft.WindowsMaps": {
+    "FriendlyName": "Windows Maps",
+    "Description": "Maps and navigation app (discontinued)"
+  },
+  "Microsoft.WindowsSoundRecorder": {
+    "FriendlyName": "Windows Sound Recorder",
+    "Description": "Basic audio recording app"
+  },
+  "Microsoft.XboxApp": {
+    "FriendlyName": "Xbox Console Companion",
+    "Description": "Old Xbox Console Companion App (discontinued)"
+  },
+  "Microsoft.ZuneVideo": {
+    "FriendlyName": "Movies & TV",
+    "Description": "App for playing purchased video content (new rentals and purchases have been discontinued)"
+  },
+  "MicrosoftCorporationII.MicrosoftFamily": {
+    "FriendlyName": "Microsoft Family Safety",
+    "Description": "App for managing family screen time, content filters, and activity reports"
+  },
+  "MicrosoftCorporationII.QuickAssist": {
+    "FriendlyName": "Quick Assist",
+    "Description": "Remote assistance tool"
+  },
+  "MicrosoftTeams": {
+    "FriendlyName": "Microsoft Teams (Old)",
+    "Description": "Old Microsoft Teams personal (MS Store version)"
+  },
+  "MSTeams": {
+    "FriendlyName": "Microsoft Teams (New)",
+    "Description": "New Microsoft Teams app (Work/School or Personal)"
+  },
+  "ACGMediaPlayer": {
+    "FriendlyName": "ACG Player",
+    "Description": "Media player app"
+  },
+  "ActiproSoftwareLLC": {
+    "FriendlyName": "Actipro Software",
+    "Description": "Actipro Software apps, including the Code Writer text and code editor"
+  },
+  "AdobeSystemsIncorporated.AdobePhotoshopExpress": {
+    "FriendlyName": "Adobe Express Photos (formerly Photoshop Express)",
+    "Description": "Basic photo editing app from Adobe"
+  },
+  "Amazon.com.Amazon": {
+    "FriendlyName": "Amazon",
+    "Description": "Amazon shopping app"
+  },
+  "AmazonVideo.PrimeVideo": {
+    "FriendlyName": "Prime Video for Windows",
+    "Description": "Amazon Prime Video streaming service app"
+  },
+  "Asphalt8Airborne": {
+    "FriendlyName": "Asphalt 8: Airborne",
+    "Description": "Racing game"
+  },
+  "AutodeskSketchBook": {
+    "FriendlyName": "Autodesk SketchBook",
+    "Description": "Digital drawing and sketching app"
+  },
+  "CaesarsSlotsFreeCasino": {
+    "FriendlyName": "Caesars Slots",
+    "Description": "Casino slot machine game"
+  },
+  "COOKINGFEVER": {
+    "FriendlyName": "Cooking Fever",
+    "Description": "Restaurant simulation game"
+  },
+  "CyberLinkMediaSuiteEssentials": {
+    "FriendlyName": "CyberLink Media Suite",
+    "Description": "Multimedia software suite (often preinstalled by OEMs)"
+  },
+  "DisneyMagicKingdoms": {
+    "FriendlyName": "Disney Magic Kingdoms",
+    "Description": "Disney theme park building game"
+  },
+  "Disney.37853FC22B2CE": {
+    "FriendlyName": "Disney+",
+    "Description": "Disney+ streaming service app"
+  },
+  "DrawboardPDF": {
+    "FriendlyName": "Drawboard PDF",
+    "Description": "PDF viewing and annotation app, often focused on pen input"
+  },
+  "Duolingo-LearnLanguagesforFree": {
+    "FriendlyName": "Duolingo",
+    "Description": "Language learning app"
+  },
+  "FACEBOOK.FACEBOOK": {
+    "FriendlyName": "Facebook",
+    "Description": "Facebook social media app"
+  },
+  "FarmVille2CountryEscape": {
+    "FriendlyName": "FarmVille 2: Country Escape",
+    "Description": "Farming simulation game"
+  },
+  "Flipboard": {
+    "FriendlyName": "Flipboard",
+    "Description": "News and social network aggregator styled as a magazine"
+  },
+  "HiddenCity": {
+    "FriendlyName": "Hidden City: Hidden Object Adventure",
+    "Description": "Hidden object puzzle adventure game"
+  },
+  "HULULLC.HULUPLUS": {
+    "FriendlyName": "Hulu",
+    "Description": "Hulu streaming service app"
+  },
+  "iHeartRadio": {
+    "FriendlyName": "iHeartRadio",
+    "Description": "Internet radio streaming app"
+  },
+  "Facebook.Instagram": {
+    "FriendlyName": "Instagram",
+    "Description": "Instagram social media app"
+  },
+  "king.com.BubbleWitch3Saga": {
+    "FriendlyName": "Bubble Witch 3 Saga",
+    "Description": "Puzzle game from King"
+  },
+  "king.com.CandyCrushSaga": {
+    "FriendlyName": "Candy Crush Saga",
+    "Description": "Puzzle game from King"
+  },
+  "king.com.CandyCrushSodaSaga": {
+    "FriendlyName": "Candy Crush Soda Saga",
+    "Description": "Puzzle game from King"
+  },
+  "LinkedInforWindows": {
+    "FriendlyName": "LinkedIn",
+    "Description": "LinkedIn professional networking app"
+  },
+  "MarchofEmpires": {
+    "FriendlyName": "March of Empires",
+    "Description": "Strategy game"
+  },
+  "4DF9E0F8.Netflix": {
+    "FriendlyName": "Netflix",
+    "Description": "Netflix streaming service app"
+  },
+  "NYTCrossword": {
+    "FriendlyName": "NYT Crossword",
+    "Description": "New York Times crossword puzzle app"
+  },
+  "OneCalendar": {
+    "FriendlyName": "One Calendar",
+    "Description": "Calendar aggregation app"
+  },
+  "PandoraMediaInc": {
+    "FriendlyName": "Pandora",
+    "Description": "Pandora music streaming app"
+  },
+  "PhototasticCollage": {
+    "FriendlyName": "Phototastic Collage",
+    "Description": "Photo collage creation app"
+  },
+  "PicsArt-PhotoStudio": {
+    "FriendlyName": "Picsart Photo Editor",
+    "Description": "Photo editing and creative app"
+  },
+  "PolarrPhotoEditorAcademicEdition": {
+    "FriendlyName": "Polarr Photo Editor",
+    "Description": "Photo editing app (Academic Edition)"
+  },
+  "flaregamesGmbH.RoyalRevolt": {
+    "FriendlyName": "Royal Revolt!",
+    "Description": "Tower defense / strategy game"
+  },
+  "Sidia.LiveWallpaper": {
+    "FriendlyName": "Live Wallpaper",
+    "Description": "Live wallpaper app"
+  },
+  "SlingTV": {
+    "FriendlyName": "Sling TV",
+    "Description": "Live TV streaming service app"
+  },
+  "SpotifyAB.SpotifyMusic": {
+    "FriendlyName": "Spotify - Music and Podcasts",
+    "Description": "Spotify music streaming app"
+  },
+  "BytedancePte.Ltd.TikTok": {
+    "FriendlyName": "TikTok",
+    "Description": "TikTok short-form video app"
+  },
+  "TuneInRadio": {
+    "FriendlyName": "TuneIn Radio",
+    "Description": "Internet radio streaming app"
+  },
+  "WinZipUniversal": {
+    "FriendlyName": "WinZip",
+    "Description": "File compression and extraction utility (Universal Windows Platform version)"
+  },
+  "Microsoft.BingSearch": {
+    "FriendlyName": "Microsoft Bing (Search)",
+    "Description": "This app integrates Web Search from Microsoft Bing into Windows Search"
+  },
+  "Microsoft.Edge": {
+    "FriendlyName": "Microsoft Edge",
+    "Description": "Windows' default browser, WARNING: Removing this app also removes the only browser from Windows Sandbox and could affect other apps"
+  },
+  "Microsoft.GamingApp": {
+    "FriendlyName": "XBOX",
+    "Description": "Xbox gaming app for Windows, required to install some PC games"
+  },
+  "Microsoft.GetHelp": {
+    "FriendlyName": "Get Help",
+    "Description": "Required for some Windows 11 Troubleshooters and support interactions"
+  },
+  "Microsoft.M365Companions": {
+    "FriendlyName": "Microsoft 365 Companions",
+    "Description": "Microsoft 365 (Business) Calendar, Files and People mini-apps, these apps may be reinstalled if enabled by your Microsoft 365 admin"
+  },
+  "Microsoft.MSPaint": {
+    "FriendlyName": "Paint 3D",
+    "Description": "3D drawing app (discontinued)"
+  },
+  "Microsoft.OneDrive": {
+    "FriendlyName": "OneDrive",
+    "Description": "OneDrive consumer cloud storage client"
+  },
+  "Microsoft.OutlookForWindows": {
+    "FriendlyName": "Outlook for Windows",
+    "Description": "New Outlook for Windows mail client"
+  },
+  "Microsoft.Paint": {
+    "FriendlyName": "Paint",
+    "Description": "Classic Paint (Traditional 2D paint application)"
+  },
+  "Microsoft.People": {
+    "FriendlyName": "Microsoft People",
+    "Description": "Required for and included with the Mail and Calendar app (discontinued)"
+  },
+  "MicrosoftCorporationII.Windows365": {
+    "FriendlyName": "Windows App",
+    "Description": "Remote desktop and cloud PC client (replaces the Remote Desktop app)"
+  },
+  "Microsoft.RemoteDesktop": {
+    "FriendlyName": "Remote Desktop",
+    "Description": "Remote Desktop client app (Microsoft Store version; discontinued)"
+  },
+  "Microsoft.ScreenSketch": {
+    "FriendlyName": "Snipping Tool",
+    "Description": "Capture, annotate, save, and share screenshots"
+  },
+  "Microsoft.StartExperiencesApp": {
+    "FriendlyName": "Start Experiences App (Widgets)",
+    "Description": "This app powers Windows Widgets (My Feed)"
+  },
+  "Microsoft.SurfaceHub": {
+    "FriendlyName": "Surface",
+    "Description": "Surface device settings and support, including smart charging controls on supported models"
+  },
+  "Microsoft.Whiteboard": {
+    "FriendlyName": "Microsoft Whiteboard",
+    "Description": "Digital collaborative whiteboard app"
+  },
+  "Microsoft.Windows.Photos": {
+    "FriendlyName": "Microsoft Photos",
+    "Description": "Default photo viewing and basic editing app"
+  },
+  "Microsoft.WindowsCalculator": {
+    "FriendlyName": "Windows Calculator",
+    "Description": "Calculator app"
+  },
+  "Microsoft.WindowsCamera": {
+    "FriendlyName": "Windows Camera",
+    "Description": "Camera app for using built-in or connected cameras"
+  },
+  "Microsoft.windowscommunicationsapps": {
+    "FriendlyName": "Mail and Calendar",
+    "Description": "Mail and Calendar app suite (discontinued)"
+  },
+  "Microsoft.WindowsNotepad": {
+    "FriendlyName": "Windows Notepad",
+    "Description": "Notepad text editor app"
+  },
+  "Microsoft.WindowsStore": {
+    "FriendlyName": "Microsoft Store",
+    "Description": "Microsoft Store, WARNING: This app cannot be reinstalled easily if removed!"
+  },
+  "Microsoft.WindowsTerminal": {
+    "FriendlyName": "Windows Terminal",
+    "Description": "Default terminal app in windows 11 (Command Prompt, PowerShell, WSL), WARNING: Do not remove if you launched Win11Debloat from Windows Terminal, as this will cause the script to fail."
+  },
+  "Microsoft.Xbox.TCUI": {
+    "FriendlyName": "Xbox TCUI Framework",
+    "Description": "UI framework, seems to be required for Microsoft Store, photos and certain games"
+  },
+  "Microsoft.XboxGameOverlay": {
+    "FriendlyName": "Xbox Game Overlay",
+    "Description": "Game overlay that's part of Xbox Game Bar. This app is required for certain games. Warning: Uninstalling this app may reduce game performance on PCs with certain modern processors."
+  },
+  "Microsoft.XboxGamingOverlay": {
+    "FriendlyName": "Game Bar",
+    "Description": "This app provides an in-game overlay and integration with Xbox services. This app is required for certain games. Warning: Uninstalling this app may reduce game performance on PCs with certain modern processors."
+  },
+  "Microsoft.XboxIdentityProvider": {
+    "FriendlyName": "Xbox Identity Provider",
+    "Description": "Xbox sign-in framework, required for some games and Xbox services"
+  },
+  "Microsoft.XboxSpeechToTextOverlay": {
+    "FriendlyName": "Xbox Speech To Text",
+    "Description": "Accessibility feature required for some games, WARNING: This app cannot be reinstalled easily!"
+  },
+  "Microsoft.YourPhone": {
+    "FriendlyName": "Phone Link",
+    "Description": "Phone link (Connects Android/iOS phone to PC)"
+  },
+  "Microsoft.ZuneMusic": {
+    "FriendlyName": "Windows Media Player",
+    "Description": "Modern Media Player (Replaced Groove Music, plays local audio/video)"
+  },
+  "MicrosoftWindows.CrossDevice": {
+    "FriendlyName": "Cross Device Experience Host",
+    "Description": "Phone integration within File Explorer, Camera and more (Part of Phone Link features)"
+  },
+  "MicrosoftWindows.Client.WebExperience": {
+    "FriendlyName": "Windows Web Experience Pack",
+    "Description": "Helps deliver and update certain features, like Widgets, through the Microsoft Store"
+  },
+  "Microsoft.WidgetsPlatformRuntime": {
+    "FriendlyName": "Widgets Platform Runtime",
+    "Description": "Runtime required for Windows Widgets to function"
+  },
+  "AD2F1837.OMENCommandCenter": {
+    "FriendlyName": "HP OMEN Gaming Hub",
+    "Description": "HP gaming hub for performance monitoring and device settings"
+  },
+  "AcerIncorporated.AcerCareCenterS": {
+    "FriendlyName": "Acer Care Center S",
+    "Description": "Acer device information, diagnostics, and maintenance tools"
+  },
+  "B9ECED6F.ASUSPCAssistant": {
+    "FriendlyName": "MyASUS",
+    "Description": "ASUS device settings, diagnostics, and support, including battery and fan controls on supported models"
+  },
+  "B9ECED6F.Glidex": {
+    "FriendlyName": "ASUS GlideX",
+    "Description": "ASUS app for screen sharing and file transfer between devices"
+  },
+  "SAMSUNGELECTRONICSCoLtd.SamsungQuickShare": {
+    "FriendlyName": "Samsung Quick Share",
+    "Description": "Samsung app for file sharing between nearby devices"
+  },
+  "9426MICRO-STARINTERNATION.MSICenter": {
+    "FriendlyName": "MSI Center",
+    "Description": "MSI device settings and performance monitoring"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.PCGallery": {
+    "FriendlyName": "Samsung Gallery",
+    "Description": "Samsung photo and video gallery"
+  },
+  "SAMSUNGELECTRONICSCoLtd.SamsungFlux": {
+    "FriendlyName": "Samsung Flow",
+    "Description": "Samsung phone-to-PC connectivity, file sharing, and notification syncing"
+  },
+  "SAMSUNGELECTRONICSCoLtd.SamsungNotes": {
+    "FriendlyName": "Samsung Notes",
+    "Description": "Samsung note-taking, handwriting, and PDF annotation"
+  },
+  "B9ECED6F.ScreenPadMaster": {
+    "FriendlyName": "ASUS ScreenXpert",
+    "Description": "ASUS window management and ScreenPad controls on supported models"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.SamsungStudio": {
+    "FriendlyName": "Samsung Studio",
+    "Description": "Samsung video editing app"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.SamsungScreenRecording": {
+    "FriendlyName": "Samsung Screen Recorder",
+    "Description": "Samsung screen and webcam recording app"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.Bixby": {
+    "FriendlyName": "Samsung Bixby",
+    "Description": "Samsung voice assistant"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.SamsungWelcome": {
+    "FriendlyName": "Samsung Galaxy Book Experience",
+    "Description": "Samsung app launcher and feature guides for Galaxy Book"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.SmartThingsWindows": {
+    "FriendlyName": "Samsung SmartThings",
+    "Description": "Samsung app for connecting, monitoring, and controlling smart home devices"
+  },
+  "SAMSUNGELECTRONICSCoLtd.MultiControl": {
+    "FriendlyName": "Samsung Multi control",
+    "Description": "Samsung keyboard and mouse sharing across compatible Galaxy devices"
+  },
+  "SAMSUNGELECTRONICSCoLtd.SecondScreen": {
+    "FriendlyName": "Samsung Second Screen",
+    "Description": "Samsung app for using a compatible Galaxy tablet as an additional PC display"
+  },
+  "SAMSUNGELECTRONICSCO.LTD.PENUP": {
+    "FriendlyName": "Samsung PENUP",
+    "Description": "Samsung drawing and coloring app"
+  },
+  "9426MICRO-STARINTERNATION.BusinessCenter": {
+    "FriendlyName": "MSI Center Pro",
+    "Description": "MSI device settings, diagnostics, and performance optimization"
+  },
+  "AcerIncorporated.AcerRegistration": {
+    "FriendlyName": "Acer Product Registration",
+    "Description": "Acer product registration app"
+  },
+  "E0469640.SmartAppearance": {
+    "FriendlyName": "Lenovo Smart Appearance",
+    "Description": "Lenovo camera effects and video call enhancements"
+  },
+  "LGElectronics.LGMonitorApp": {
+    "FriendlyName": "LG Monitor App",
+    "Description": "LG OEM software for controlling your LG monitor, Windows Update may silently reinstall this app if you have an LG monitor connected"
+  },
+  "AD2F1837.HPAIExperienceCenter": {
+    "FriendlyName": "HP AI Experience Center",
+    "Description": "HP OEM software, AI-enhanced features and support"
+  },
+  "AD2F1837.HPConnectedMusic": {
+    "FriendlyName": "HP Connected Music",
+    "Description": "HP OEM software for music (Potentially discontinued)"
+  },
+  "AD2F1837.HPConnectedPhotopoweredbySnapfish": {
+    "FriendlyName": "HP Connected Photo",
+    "Description": "HP OEM software for photos, integrated with Snapfish (Potentially discontinued)"
+  },
+  "AD2F1837.HPDesktopSupportUtilities": {
+    "FriendlyName": "HP Desktop Support Utilities",
+    "Description": "HP OEM software providing desktop support tools"
+  },
+  "AD2F1837.HPEasyClean": {
+    "FriendlyName": "HP Easy Clean",
+    "Description": "Temporarily disables input devices for cleaning"
+  },
+  "AD2F1837.HPFileViewer": {
+    "FriendlyName": "HP File Viewer",
+    "Description": "HP OEM software for viewing specific file types"
+  },
+  "AD2F1837.HPJumpStarts": {
+    "FriendlyName": "HP JumpStarts",
+    "Description": "HP OEM software for tutorials, app discovery, or quick access to HP features"
+  },
+  "AD2F1837.HPPCHardwareDiagnosticsWindows": {
+    "FriendlyName": "HP PC Hardware Diagnostics Windows",
+    "Description": "HP OEM software for PC hardware diagnostics"
+  },
+  "AD2F1837.HPPowerManager": {
+    "FriendlyName": "HP Power Manager",
+    "Description": "HP OEM software for managing power settings and battery"
+  },
+  "AD2F1837.HPPrinterControl": {
+    "FriendlyName": "HP Smart",
+    "Description": "HP OEM software for managing HP printers"
+  },
+  "AD2F1837.HPPrivacySettings": {
+    "FriendlyName": "HP Privacy Settings",
+    "Description": "HP OEM software for managing privacy settings"
+  },
+  "AD2F1837.HPQuickDrop": {
+    "FriendlyName": "HP QuickDrop",
+    "Description": "HP OEM software for quick file transfer between devices (discontinued)"
+  },
+  "AD2F1837.HPQuickTouch": {
+    "FriendlyName": "HP QuickTouch",
+    "Description": "HP OEM software, possibly for touch-specific shortcuts or controls"
+  },
+  "AD2F1837.HPRegistration": {
+    "FriendlyName": "HP Registration",
+    "Description": "HP OEM software for product registration"
+  },
+  "AD2F1837.HPSupportAssistant": {
+    "FriendlyName": "HP Support Assistant",
+    "Description": "HP OEM software for support, updates, and troubleshooting"
+  },
+  "AD2F1837.HPSureShieldAI": {
+    "FriendlyName": "HP Sure Shield AI",
+    "Description": "HP OEM security software, likely AI-based threat protection"
+  },
+  "AD2F1837.HPSystemInformation": {
+    "FriendlyName": "HP System Information",
+    "Description": "HP OEM software for displaying system information"
+  },
+  "AD2F1837.HPWelcome": {
+    "FriendlyName": "HP Welcome",
+    "Description": "HP OEM software providing a welcome experience or initial setup help"
+  },
+  "AD2F1837.HPWorkWell": {
+    "FriendlyName": "HP WorkWell",
+    "Description": "HP OEM software focused on well-being, possibly with break reminders or ergonomic tips (discontinued)"
+  },
+  "AD2F1837.myHP": {
+    "FriendlyName": "myHP",
+    "Description": "HP OEM central hub app for device info, support, and services"
+  },
+  "E046963F.LenovoCompanion": {
+    "FriendlyName": "Lenovo Vantage",
+    "Description": "Lenovo OEM hub app for device settings, updates, and support"
+  },
+  "LenovoCompanyLimited.LenovoVantageService": {
+    "FriendlyName": "Lenovo Vantage Service",
+    "Description": "Background service component for Lenovo Vantage"
+  },
+  "DellInc.DellSupportAssistforPCs": {
+    "FriendlyName": "Dell SupportAssist",
+    "Description": "Dell OEM support, diagnostic, and update tool"
+  },
+  "DellInc.DellDigitalDelivery": {
+    "FriendlyName": "Dell Digital Delivery",
+    "Description": "Dell OEM software for delivering pre-purchased software (discontinued)"
+  },
+  "DellInc.DellMobileConnect": {
+    "FriendlyName": "Dell Mobile Connect",
+    "Description": "Dell OEM app for linking an Android/iOS phone to a PC (discontinued)"
+  }
+}
