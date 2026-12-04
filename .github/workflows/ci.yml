@@ -100,12 +100,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Build LSDR engine package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lsdrOut = Join-Path $env:RUNNER_TEMP 'lsdr-ci-pkg'
+          & ./Engine/LSDR/Tools/Build-Release.ps1 -OutputDirectory $lsdrOut -ReleaseCandidate '0.3.0-rc.2'
+          $lsdrManifest = Get-Content -LiteralPath (Join-Path $lsdrOut 'LSDR-0.3.0-rc.2-Standard.manifest.json') | ConvertFrom-Json
+          echo "LSDR_ZIP=$($lsdrManifest.zipFileName)" >> $env:GITHUB_ENV
+          echo "LSDR_ZIP_PATH=$($lsdrManifest.zipFileName)" >> $env:GITHUB_ENV
+
       - name: Build Standard release package
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg'
-          $manifest = & ./Tools\Build-Release.ps1 -OutputDirectory $out -ReleaseCandidate '2.0.0'
+          $lsdrZip = Join-Path $env:RUNNER_TEMP 'lsdr-ci-pkg' $env:LSDR_ZIP
+          $manifest = & ./Tools\Build-WinCareCandidate.ps1 -LsdrZip $lsdrZip -OutputDirectory $out -Profile Standard -LocalCandidate
           Write-Output "Built: $($manifest.zipFileName) SHA256=$($manifest.sha256)"
 
       - name: Verify package manifest and SHA-256
@@ -113,7 +124,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg'
-          $manifestPath = Join-Path $out 'WinCare-2.0.0-Standard.manifest.json'
+          $manifestPath = Join-Path $out 'WinCare-2.0.0-rc.1-Standard.manifest.json'
           if (-not (Test-Path -LiteralPath $manifestPath)) {
             throw "Package manifest not found: $manifestPath"
           }

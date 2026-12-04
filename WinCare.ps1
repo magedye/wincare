@@ -12,8 +12,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 for this candidate.' }
 if (-not $EngineRoot) { $EngineRoot=Join-Path $PSScriptRoot 'Engine/LSDR' }
-$integration=Join-Path $PSScriptRoot 'Integration'
-Import-Module (Join-Path $integration 'Requests.psm1') -DisableNameChecking
+$desktop=Join-Path $PSScriptRoot 'Desktop'
+Import-Module (Join-Path $desktop 'Requests.psm1') -DisableNameChecking
 if ($ListFeatures) { Get-WinCareCatalog | ConvertTo-Json -Depth 5; return }
 if ($Feature) {
     $result=Invoke-WinCareBoundedRequest -Feature $Feature -EngineRoot $EngineRoot -InputValue $InputValue -OtherInput $OtherInput -Options $Options
@@ -22,6 +22,6 @@ if ($Feature) {
     return
 }
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Start WinCare in an STA Windows PowerShell session.' }
-Import-Module (Join-Path $integration 'Desktop.psm1') -DisableNameChecking
+Import-Module (Join-Path $desktop 'Desktop.psm1') -DisableNameChecking
 $window=New-WinCareWindow -EngineRoot $EngineRoot
 $null=$window.ShowDialog()

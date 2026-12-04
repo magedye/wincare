@@ -443,7 +443,7 @@ function New-WinCareWindow {
     foreach ($ef in @('Html','Json','Csv','Text')) { $null = $script:wcControls.SetExportFormat.Items.Add($ef) }
     foreach ($svm in @('Structured','Compact','Detailed')) { $null = $script:wcControls.SetViewMode.Items.Add($svm) }
 
-    $script:wcControls.Version.Text = "WinCare $($script:wcCatalog.Version) | LSDR 0.3.0-rc.1"
+    $script:wcControls.Version.Text = "WinCare $($script:wcCatalog.Version) | LSDR $($script:EngineRelease)"
     $script:wcControls.PrivilegeBadge.Text = if ($script:wcIsElevated) { 'Privilege: Administrator' } else { 'Privilege: Standard user' }
 
     $script:wcState = [pscustomobject]@{

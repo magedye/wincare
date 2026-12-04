@@ -118,7 +118,7 @@ WinCare v2 provides local-first, read-only-default system diagnostics, investiga
 - One active development workspace
 - Task-related local commits; preservation of unrelated owner changes
 - Unified CI pipeline in `.github/workflows/`
-- Unified product version: single `VERSION` file (source of truth: `2.0.0`)
+- Unified product version: single `VERSION` file (source of truth: `2.0.0-rc.1`)
 - Reproducible build inputs: build from clean, identifiable source revisions
 - Package traceability: SHA-256 integrity manifests, commit SHA in package manifest
 - Protected historical tags: previous tags (v4.x, v0.x) preserved, never rewritten
