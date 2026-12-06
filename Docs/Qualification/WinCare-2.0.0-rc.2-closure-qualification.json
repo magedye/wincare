@@ -1,0 +1,163 @@
+﻿{
+    "schemaVersion":  "1.0",
+    "qualifiedAtUtc":  "2026-12-06T23:48:46.9914855+00:00",
+    "qualifiedCodeCommit":  "c25ed301b23e8e1eb63edfdea2df7d21dc1c1a04",
+    "productVersion":  "2.0.0-rc.2",
+    "previousPreservedCandidate":  {
+                                       "commit":  "25970bd7b698002c6d594aabc800a1d74eea1549",
+                                       "zipPath":  "D:\\APP\\WinCare\\dist\\local-candidate-2.0.0-rc.2-25970bd\\WinCare-2.0.0-rc.2-Standard.zip",
+                                       "sha256":  "6E085583FF6A4A33476C497F6A4518B390353F120D28B3C8039850C0A446F8D1",
+                                       "preservedIntact":  true
+                                   },
+    "runtime":  {
+                    "mandatoryPowerShell":  "5.1.26100.9711",
+                    "pesterVersion":  "5.9.2",
+                    "osBuild":  "Microsoft Windows NT 10.0.26200.0"
+                },
+    "cleanClone":  {
+                       "commit":  "c25ed301b23e8e1eb63edfdea2df7d21dc1c1a04",
+                       "dirtyFiles":  0,
+                       "status":  "Passed"
+                   },
+    "staticAnalysis":  {
+                           "status":  "Passed",
+                           "parsedFiles":  91,
+                           "analyzerErrors":  0
+                       },
+    "sqliteAdapter":  {
+                          "verified":  true,
+                          "fingerprintSha256":  "6fe054269b811c8ce629a61a8c31c9390bcdaa1c5c004f6fe450b4a7ff8849bc"
+                      },
+    "build":  {
+                  "profile":  "Standard",
+                  "distribution":  "LocalCandidate",
+                  "deterministicReproducible":  true,
+                  "zipFileName":  "WinCare-2.0.0-rc.2-Standard.zip",
+                  "durablePackagePath":  "D:\\APP\\WinCare\\dist\\local-candidate-2.0.0-rc.2-c25ed30\\WinCare-2.0.0-rc.2-Standard.zip",
+                  "sha256":  "85B5D0C2F24EB2BC6CEB541F93DD444AF8EA5B029D8FB4CB94632BD8C622DB0F",
+                  "manifestSha256":  "2613BFBE6F1FB9CB0BAE22ADD9D733AB87B00B7EADC467584EE23D21B2FA00B9",
+                  "engineManifestSha256":  "E3B7A3F47ECEF0AA35362E20A9AC05B519A877353895BB7944F0EB1E78F469EF",
+                  "engineVerifierSha256":  "75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B",
+                  "engineZipSha256":  "714F45CC75AE15C96371C66F2F92A71F8D448A5E45F9BBAE7594A5DCD6395848",
+                  "sqliteAdapterSha256":  "9caf06896966aae197997e78a1a63ab4a88f6f8ecb44c0a6cbeb3e6855f618d7",
+                  "sizeBytes":  557809,
+                  "fileCount":  163,
+                  "sourceCommit":  "c25ed301b23e8e1eb63edfdea2df7d21dc1c1a04",
+                  "sourceTreeDirty":  false
+              },
+    "tests":  {
+                  "devPreparation":  {
+                                         "failClosedBeforePrep":  true,
+                                         "gitDirtyAfterPrep":  0,
+                                         "status":  "Passed"
+                                     },
+                  "lsdrUnitContractSafetyPs51":  "Reused valid unchanged evidence from 25970bd (Engine/LSDR diff = 0 lines): PS=5.1.26100.9711 Pester=5.9.2 Passed=256 Failed=0",
+                  "lsdrInspectorSelfTestPs51":  {
+                                                    "reusedFrom":  "25970bd",
+                                                    "engineDiffLines":  0,
+                                                    "passed":  266,
+                                                    "failed":  0,
+                                                    "parsedFiles":  66
+                                                },
+                  "extractedPackageIntegrity":  {
+                                                    "status":  "Passed",
+                                                    "verifiedFiles":  162
+                                                },
+                  "extractedWinCareIntegrationPs51":  "PS=5.1.26100.9711 Pester=5.9.2 Passed=25 Failed=0 Skipped=0 NotRun=0 Duration=00:00:30.2801386",
+                  "extractedCandidateAutomation":  {
+                                                       "exitCode":  0,
+                                                       "attempts":  19,
+                                                       "expectedPassed":  19,
+                                                       "missingFeatures":  0
+                                                   },
+                  "extractedWpfDesktopSta":  {
+                                                 "stage":  "Completed",
+                                                 "openedMs":  3124,
+                                                 "cancel":  "Cancelled",
+                                                 "timeout":  "TimedOut",
+                                                 "error":  null
+                                             },
+                  "extractedWpfPreferencesSta":  {
+                                                     "stage":  "Completed",
+                                                     "reloaded":  "Restored",
+                                                     "error":  null
+                                                 },
+                  "extractedWpfHistorySta":  {
+                                                 "steps":  26,
+                                                 "status":  "Passed"
+                                             },
+                  "extractedSqliteInterop":  {
+                                                 "passed":  true
+                                             }
+              },
+    "independentReview":  {
+                              "reviewer":  "Independent Closure Security \u0026 Architecture Reviewer (read-only research subagent)",
+                              "initialFindings":  {
+                                                      "high":  1,
+                                                      "medium":  2,
+                                                      "low":  2
+                                                  },
+                              "closureVerdict":  "ALL 5 FINDINGS CLOSED (0 Blocking Defects)"
+                          },
+    "uiCaptureSummary":  {
+                             "screenshotCount":  8,
+                             "contextNavVerified":  true,
+                             "returnNavVerified":  true,
+                             "themesVerified":  [
+                                                    "Light",
+                                                    "Dark"
+                                                ],
+                             "familiesCovered":  7
+                         },
+    "screenshots":  [
+                        {
+                            "file":  "01-dashboard-light.png",
+                            "sizeBytes":  151391,
+                            "sha256":  "AE7C7E2E54C7768CBC1B928EE82633F6412419C7EBDBEF47D1885EA351F6DBEF"
+                        },
+                        {
+                            "file":  "02b-context-navigation-light.png",
+                            "sizeBytes":  105232,
+                            "sha256":  "8AAE62AE703C0840D2202B7424A12849F46CE11974E15340F55DFA0EACC8B346"
+                        },
+                        {
+                            "file":  "02-diagnostics-provenance-light.png",
+                            "sizeBytes":  137706,
+                            "sha256":  "E35E5876B7AB799677456F8E16D7A2F53FC60CC6E531DF0E5231CD325999E5D3"
+                        },
+                        {
+                            "file":  "03-processes-investigation-light.png",
+                            "sizeBytes":  131646,
+                            "sha256":  "6AC6D6473ADA50FCBA7837255B73CEADBBC0ED6F18370F6FEA88803D8003E5E8"
+                        },
+                        {
+                            "file":  "04-system-telemetry-light.png",
+                            "sizeBytes":  156168,
+                            "sha256":  "9E3ADF8341CA787F93FDAD5F488F8B96F5914C74CC7F5CB750A02E3CE58420EA"
+                        },
+                        {
+                            "file":  "05-services-restrictions-dark.png",
+                            "sizeBytes":  148782,
+                            "sha256":  "30675718A150DA94AE7A60DDC0C5812EA0CD35CF4B8DCDE26FA8E2D296A483C8"
+                        },
+                        {
+                            "file":  "06-history-data-dark.png",
+                            "sizeBytes":  156093,
+                            "sha256":  "B0DDA2EF0586D88A3EC664C93D390903F20358F7415F49C0AF4A3A5BD7D18C17"
+                        },
+                        {
+                            "file":  "07-settings-dark.png",
+                            "sizeBytes":  148805,
+                            "sha256":  "CA36AC79CC74B618ABEE5C77B60D7944FBBE88BF98A1D1A456E181B541766993"
+                        }
+                    ],
+    "acceptanceSummary":  {
+                              "totalCriteria":  46,
+                              "passed":  45,
+                              "notApplicableOwnerGated":  1,
+                              "partial":  0,
+                              "failed":  0,
+                              "notVerified":  0,
+                              "localAssignmentOutcome":  "COMPLETE (Local Authorization Scope; Hosted CI / Signed Certificate Qualification / Release Publication Deferred to Owner)"
+                          }
+}
