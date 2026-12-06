@@ -10,6 +10,9 @@ Import-Module (Join-Path $PSScriptRoot 'Requests.psm1') -DisableNameChecking -Er
 Import-Module (Join-Path $PSScriptRoot 'Settings.psm1') -DisableNameChecking -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Theme.psm1') -DisableNameChecking -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'DesktopLogic.psm1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking -ErrorAction Stop
+
+$script:EngineRelease = '0.3.0-rc.2'
 
 function Test-WinCareIsElevated {
     try {
