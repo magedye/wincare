@@ -23,7 +23,7 @@ Describe 'Invoke-LsdrModuleSet Diagnostic-kind boundary' {
         $context = [PSCustomObject]@{ RunId = 'test-run-1' }
         $config = [PSCustomObject]@{}
 
-        $results = Invoke-LsdrModuleSet -RuntimeContext $context -ModuleIds @('LSDR.REM.ClearDnsCache') -Config $config
+        $results = @(Invoke-LsdrModuleSet -RuntimeContext $context -ModuleIds @('LSDR.REM.ClearDnsCache') -Config $config)
 
         $results.Count | Should -Be 1
         $results[0].moduleId | Should -Be 'LSDR.REM.ClearDnsCache'
@@ -48,7 +48,7 @@ Describe 'Invoke-LsdrModuleSet Diagnostic-kind boundary' {
         $context = [PSCustomObject]@{ RunId = 'test-run-3' }
         $config = [PSCustomObject]@{}
 
-        $results = Invoke-LsdrModuleSet -RuntimeContext $context -ModuleIds @('LSDR.DIAG.DoesNotExist') -Config $config
+        $results = @(Invoke-LsdrModuleSet -RuntimeContext $context -ModuleIds @('LSDR.DIAG.DoesNotExist') -Config $config)
 
         $results.Count | Should -Be 1
         $results[0].executionStatus | Should -Be 'Failed'

@@ -5,7 +5,7 @@ param(
     [string]$Verbosity = 'Normal'
 )
 
-Import-Module Pester -MinimumVersion 5.0.0 -Force
+Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
 
 $cfg = New-PesterConfiguration
 $cfg.Run.Path = $TestPath

@@ -40,7 +40,7 @@ Describe 'Remediation Module Manifests' {
 
     It 'Each remediation has a valid module.json manifest' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $remRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $remRoot $mod.Dir) 'module.json'
             $manifestPath | Should -Exist
 
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -57,7 +57,7 @@ Describe 'Remediation Module Manifests' {
 
     It 'riskLevel is Low or Medium (no High-risk remediations in the MVP)' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $remRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $remRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             $json.riskLevel | Should -BeIn @('Low', 'Medium')
         }
@@ -65,11 +65,11 @@ Describe 'Remediation Module Manifests' {
 
     It 'Only explicitly authorized remediations may declare a standalone rollback entry point' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $remRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $remRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($mod.HasRollback) {
                 $json.rollbackEntryPoint | Should -Be 'Rollback.ps1'
-                (Join-Path $remRoot $mod.Dir 'Rollback.ps1') | Should -Exist
+                (Join-Path (Join-Path $remRoot $mod.Dir) 'Rollback.ps1') | Should -Exist
             }
             else {
                 $json.rollbackEntryPoint | Should -BeNullOrEmpty
@@ -79,7 +79,7 @@ Describe 'Remediation Module Manifests' {
 
     It 'timeoutSeconds is within the remediation manifest range [5,7200]' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $remRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $remRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             $json.timeoutSeconds | Should -BeGreaterOrEqual 5
             $json.timeoutSeconds | Should -BeLessOrEqual 7200
@@ -90,8 +90,8 @@ Describe 'Remediation Module Manifests' {
 Describe 'Remediation Module Scripts' {
     It 'Each remediation has Invoke.ps1 and Verify.ps1' {
         foreach ($mod in $expectedModules) {
-            (Join-Path $remRoot $mod.Dir 'Invoke.ps1') | Should -Exist
-            (Join-Path $remRoot $mod.Dir 'Verify.ps1') | Should -Exist
+            (Join-Path (Join-Path $remRoot $mod.Dir) 'Invoke.ps1') | Should -Exist
+            (Join-Path (Join-Path $remRoot $mod.Dir) 'Verify.ps1') | Should -Exist
         }
     }
 
@@ -100,7 +100,7 @@ Describe 'Remediation Module Scripts' {
             $scripts = @('Invoke.ps1', 'Verify.ps1')
             if ($mod.HasRollback) { $scripts += 'Rollback.ps1' }
             foreach ($scriptName in $scripts) {
-                $content = Get-Content -LiteralPath (Join-Path $remRoot $mod.Dir $scriptName) -Raw -Encoding UTF8
+                $content = Get-Content -LiteralPath (Join-Path (Join-Path $remRoot $mod.Dir) $scriptName) -Raw -Encoding UTF8
                 $content | Should -Match '#requires -Version 5\.1'
                 $content | Should -Match 'Set-StrictMode -Version Latest'
             }
@@ -109,7 +109,7 @@ Describe 'Remediation Module Scripts' {
 
     It 'Each Invoke.ps1 produces contract-compliant output structure' {
         foreach ($mod in $expectedModules) {
-            $content = Get-Content -LiteralPath (Join-Path $remRoot $mod.Dir 'Invoke.ps1') -Raw -Encoding UTF8
+            $content = Get-Content -LiteralPath (Join-Path (Join-Path $remRoot $mod.Dir) 'Invoke.ps1') -Raw -Encoding UTF8
             foreach ($field in @('contractVersion', 'executionId', 'runId', 'remediationId', 'remediationVersion', 'startedAtUtc', 'completedAtUtc', 'executionStatus', 'riskLevel', 'simulationMode', 'previewShown', 'approvalMethod', 'preconditions', 'changes', 'verification', 'warnings', 'errors', 'restartRequired', 'rollbackAvailability')) {
                 $content | Should -Match $field -Because "Invoke.ps1 for $($mod.Id) must emit '$field'"
             }
@@ -121,7 +121,7 @@ Describe 'Remediation Module Scripts' {
             $scripts = @('Invoke.ps1', 'Verify.ps1')
             if ($mod.HasRollback) { $scripts += 'Rollback.ps1' }
             foreach ($scriptName in $scripts) {
-                $content = Get-Content -LiteralPath (Join-Path $remRoot $mod.Dir $scriptName) -Raw -Encoding UTF8
+                $content = Get-Content -LiteralPath (Join-Path (Join-Path $remRoot $mod.Dir) $scriptName) -Raw -Encoding UTF8
                 $result = Test-LsdrProhibitedCommand -Content $content
                 $result.IsClean | Should -BeTrue -Because "$($mod.Id)/$scriptName must not contain: $($result.Violations -join ', ')"
             }
@@ -133,7 +133,7 @@ Describe 'Remediation Module Scripts' {
             $scripts = @('Invoke.ps1', 'Verify.ps1')
             if ($mod.HasRollback) { $scripts += 'Rollback.ps1' }
             foreach ($scriptName in $scripts) {
-                $content = Get-Content -LiteralPath (Join-Path $remRoot $mod.Dir $scriptName) -Raw -Encoding UTF8
+                $content = Get-Content -LiteralPath (Join-Path (Join-Path $remRoot $mod.Dir) $scriptName) -Raw -Encoding UTF8
                 $content | Should -Not -Match 'Legacy[/\\]'
             }
         }
@@ -144,7 +144,7 @@ Describe 'Remediation Module Scripts' {
             $scripts = @('Invoke.ps1', 'Verify.ps1')
             if ($mod.HasRollback) { $scripts += 'Rollback.ps1' }
             foreach ($scriptName in $scripts) {
-                $content = Get-Content -LiteralPath (Join-Path $remRoot $mod.Dir $scriptName) -Raw -Encoding UTF8
+                $content = Get-Content -LiteralPath (Join-Path (Join-Path $remRoot $mod.Dir) $scriptName) -Raw -Encoding UTF8
                 $content | Should -Not -Match 'Write-Host'
             }
         }

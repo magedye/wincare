@@ -1,29 +1,147 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
+$script:ExecutionMode = 'SourceDevelopment'
 $script:DistributionProfile = 'Standard'
-$script:ExpectedSigner = '64151D531E7D16326C56788BA665C7B413563AC4'
-$script:EnginePins = @{
-    Standard = @{
-        Manifest     = 'PACKAGE-MANIFEST.json'
-        ManifestHash = '51622D21AE45AB2BE9EE26C775019806077F1E6FF986F0777089C98E43772099'
-        VerifierHash = '75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B'
-        ZipSha256    = '0727602127a5468d47ad11efac8affcabbc22257f9618a68b30d1f215f9934c8'
+$script:ExpectedSigner = ''
+$script:EngineRelease = '0.3.0'
+$script:EngineSourceCommit = ''
+$script:EngineManifestName = 'PACKAGE-MANIFEST.json'
+$script:EngineManifestHash = ''
+$script:EngineVerifierHash = ''
+$script:EngineZipSha256 = ''
+$script:SessionEngineCache = @{}
+
+function Get-WinCareObjectProperty {
+    param([object]$InputObject,[Parameter(Mandatory)][string]$Name)
+    if ($null -eq $InputObject) { return $null }
+    $prop = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $prop) { return $null }
+    return $prop.Value
+}
+
+function Get-WinCareProductVersion {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $appRoot = Split-Path $PSScriptRoot -Parent
+    $versionRawPath = Join-Path $appRoot 'VERSION'
+    if (-not (Test-Path -LiteralPath $versionRawPath -PathType Leaf)) {
+        throw 'WinCare VERSION file is missing.'
     }
-    Signed = @{
-        Manifest     = 'SIGNED-MANIFEST.json'
-        ManifestHash = '4552CCC0F1528CB7AD46E6E70BF2539010BCF1B704AA76BAFF63747EDA6D8AA6'
-        VerifierHash = 'DBF9633F6C272AD0864B6590C8E5D31CC0BC76A886E0F3CF03ACACF6EAFDD8A0'
-        ZipSha256    = '26366104DD0DBA1690FBE43B34CE61E2732912CE2C0C4A76BF09882B3FE21085'
+    $versionPath = Resolve-WinCareLocalPath -Path $versionRawPath
+    $version = ([IO.File]::ReadAllText($versionPath, [Text.Encoding]::UTF8)).Trim()
+    if ($version -notmatch '^\d+\.\d+\.\d+(?:-rc\.\d+)?$') {
+        throw 'Invalid WinCare VERSION identifier.'
+    }
+    return $version
+}
+
+function Get-WinCareDefaultEngineRoot {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $appRoot = Split-Path $PSScriptRoot -Parent
+    if ($script:ExecutionMode -eq 'Packaged') {
+        return (Join-Path $appRoot 'Engine\LSDR')
+    }
+    return (Join-Path $appRoot '.wincare-dev\Engine\LSDR')
+}
+
+function Get-WinCareExecutionContext {
+    [CmdletBinding()]
+    param()
+    return [pscustomobject]@{
+        ExecutionMode       = $script:ExecutionMode
+        DistributionProfile = $script:DistributionProfile
+        ProductVersion      = (Get-WinCareProductVersion)
+        EngineRelease       = $script:EngineRelease
+        DefaultEngineRoot   = (Get-WinCareDefaultEngineRoot)
     }
 }
-$script:EngineRelease = '0.3.0-rc.2'
-$script:EngineSourceCommit = '7b1562392c034a9a90b551bfa8f649b6c3a4a6c0'
-$script:SessionEngineCache = @{}
 
 function Get-WinCareEnginePin {
     [CmdletBinding()]
     param([Alias('Profile')][ValidateSet('Standard','Signed')][string]$DistributionProfile = $script:DistributionProfile)
-    return [pscustomobject]($script:EnginePins[$DistributionProfile].Clone())
+
+    if ($script:ExecutionMode -eq 'Packaged') {
+        if ($DistributionProfile -ne $script:DistributionProfile) {
+            throw "Pinned LSDR package profile mismatch: this packaged build requires '$($script:DistributionProfile)', not '$DistributionProfile'."
+        }
+        $expectedManifest = if ($DistributionProfile -eq 'Signed') { 'SIGNED-MANIFEST.json' } else { 'PACKAGE-MANIFEST.json' }
+        if ($script:EngineManifestName -cne $expectedManifest -or
+            $script:EngineManifestHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+            $script:EngineVerifierHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+            $script:EngineZipSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+            $script:EngineSourceCommit -notmatch '^[A-Fa-f0-9]{40}$') {
+            throw 'Pinned LSDR package metadata is incomplete.'
+        }
+        if ($DistributionProfile -eq 'Signed' -and $script:ExpectedSigner -notmatch '^[A-Fa-f0-9]{40}$') {
+            throw 'Pinned LSDR package metadata is missing the expected signer thumbprint.'
+        }
+        return [pscustomobject]@{
+            ExecutionMode  = 'Packaged'
+            Profile        = $DistributionProfile
+            Manifest       = $script:EngineManifestName
+            ManifestHash   = $script:EngineManifestHash.ToUpperInvariant()
+            VerifierHash   = $script:EngineVerifierHash.ToUpperInvariant()
+            ZipSha256      = $script:EngineZipSha256.ToUpperInvariant()
+            EngineRelease  = $script:EngineRelease
+            SourceCommit   = $script:EngineSourceCommit.ToLowerInvariant()
+            ExpectedSigner = $script:ExpectedSigner.ToUpperInvariant()
+        }
+    }
+
+    if ($DistributionProfile -eq 'Signed') {
+        throw 'LSDR package Signed profile requires a packaged Signed WinCare build; source-development mode supports Standard only.'
+    }
+    $appRoot = Split-Path $PSScriptRoot -Parent
+    $pinRawPath = Join-Path $appRoot '.wincare-dev\engine-pin.json'
+    if (-not (Test-Path -LiteralPath $pinRawPath -PathType Leaf)) {
+        throw 'Development engine is not prepared. Run .\Tools\Build-WinCare.ps1 -PrepareDev from the repository root first.'
+    }
+    $pinPath = Resolve-WinCareLocalPath -Path $pinRawPath
+    if ((Get-Item -LiteralPath $pinPath -Force).Length -gt 65536) {
+        throw 'Pinned LSDR development metadata exceeds the allowed size.'
+    }
+    try {
+        $pinDoc = [IO.File]::ReadAllText($pinPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    }
+    catch {
+        throw 'Pinned LSDR development metadata is invalid. Re-run .\Tools\Build-WinCare.ps1 -PrepareDev.'
+    }
+    $schemaVer   = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'schemaVersion')
+    $modeVal     = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'mode')
+    $profileVal  = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'profile')
+    $manifestVal = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'manifest')
+    $mHashVal    = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'manifestSha256')
+    $vHashVal    = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'verifierSha256')
+    $zHashVal    = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'zipSha256')
+    $commitVal   = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'sourceCommit')
+    $releaseVal  = [string](Get-WinCareObjectProperty -InputObject $pinDoc -Name 'engineRelease')
+
+    if ($null -eq $pinDoc -or
+        $schemaVer -cne '1.0' -or
+        $modeVal -cne 'SourceDevelopment' -or
+        $profileVal -cne 'Standard' -or
+        $manifestVal -cne 'PACKAGE-MANIFEST.json' -or
+        $mHashVal -notmatch '^[A-Fa-f0-9]{64}$' -or
+        $vHashVal -notmatch '^[A-Fa-f0-9]{64}$' -or
+        $zHashVal -notmatch '^[A-Fa-f0-9]{64}$' -or
+        $commitVal -notmatch '^[A-Fa-f0-9]{40}$' -or
+        [string]::IsNullOrWhiteSpace($releaseVal)) {
+        throw 'Pinned LSDR development metadata is invalid. Re-run .\Tools\Build-WinCare.ps1 -PrepareDev.'
+    }
+    return [pscustomobject]@{
+        ExecutionMode  = 'SourceDevelopment'
+        Profile        = 'Standard'
+        Manifest       = 'PACKAGE-MANIFEST.json'
+        ManifestHash   = $mHashVal.ToUpperInvariant()
+        VerifierHash   = $vHashVal.ToUpperInvariant()
+        ZipSha256      = $zHashVal.ToUpperInvariant()
+        EngineRelease  = $releaseVal
+        SourceCommit   = $commitVal.ToLowerInvariant()
+        ExpectedSigner = ''
+    }
 }
 
 function Get-WinCareLocalAppDataPath {
@@ -56,34 +174,58 @@ function Resolve-WinCareLocalPath {
     return $full
 }
 
-function Get-WinCareExecutableStamps {
+function Get-WinCarePackageFileStamps {
     param([Parameter(Mandatory)][string]$Root,[Parameter(Mandatory)][object[]]$Files)
+    # Stamp ALL manifest-listed files (not only scripts/JSON) so a delete-and-drop swap
+    # of any non-executable file for an injected script cannot pass session reuse.
     $stamps = @{}
     foreach ($entry in $Files) {
         $rel = [string]$entry.path
-        $ext = [IO.Path]::GetExtension($rel)
-        # Cover executables AND manifest/config/module JSON files so config tampering never slips past reuse.
-        if ($ext -notin @('.ps1','.psm1','.psd1','.dll','.json')) { continue }
         $full = Resolve-WinCareLocalPath -Path (Join-Path $Root $rel)
         $stamps[$rel] = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash
     }
     return $stamps
 }
 
+function Get-WinCareDirectoryFileCountStrict {
+    param([Parameter(Mandatory)][string]$Root)
+    $queue = New-Object 'System.Collections.Generic.Queue[string]'
+    $queue.Enqueue($Root)
+    $count = 0
+    while ($queue.Count -gt 0) {
+        $dir = $queue.Dequeue()
+        foreach ($entry in @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)) {
+            if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'Reparse point detected inside engine root.'
+            }
+            if ($entry.PSIsContainer) {
+                $queue.Enqueue($entry.FullName)
+            }
+            else {
+                $count++
+            }
+        }
+    }
+    return $count
+}
+
 function Test-WinCareSessionProofReusable {
     param([object]$Cached,[string]$Root,[string]$Manifest,[string]$Verifier,[object]$Pin)
     if ($null -eq $Cached) { return $false }
-    if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash -ne $Pin.ManifestHash -or
-        (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash -ne $Pin.VerifierHash) { return $false }
-    foreach ($kv in $Cached.Stamps.GetEnumerator()) {
-        $rawPath = Join-Path $Root $kv.Key
-        try {
-            $safePath = Resolve-WinCareLocalPath -Path $rawPath
+    try {
+        if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash -ne $Pin.ManifestHash -or
+            (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash -ne $Pin.VerifierHash) { return $false }
+        $currentFileCount = Get-WinCareDirectoryFileCountStrict -Root $Root
+        if ($currentFileCount -ne $Cached.TotalFileCount) { return $false }
+        foreach ($kv in $Cached.Stamps.GetEnumerator()) {
+            $safePath = Resolve-WinCareLocalPath -Path (Join-Path $Root $kv.Key)
+            if ((Get-FileHash -LiteralPath $safePath -Algorithm SHA256).Hash -ne $kv.Value) { return $false }
         }
-        catch { return $false }
-        if ((Get-FileHash -LiteralPath $safePath -Algorithm SHA256).Hash -ne $kv.Value) { return $false }
+        return $true
     }
-    return $true
+    catch {
+        return $false
+    }
 }
 
 function Confirm-WinCareEngine {
@@ -95,12 +237,18 @@ function Confirm-WinCareEngine {
     )
     $pin = Get-WinCareEnginePin -DistributionProfile $DistributionProfile
     $root = Resolve-WinCareLocalPath -Path $EngineRoot -Directory
-    $verifier = Resolve-WinCareLocalPath -Path (Join-Path $root 'Tools/Test-WindowsInspectorPackage.ps1')
-    $manifest = Resolve-WinCareLocalPath -Path (Join-Path $root $pin.Manifest)
-    $cacheKey = "$root|$DistributionProfile"
+    $verifierRaw = Join-Path $root 'Tools/Test-WindowsInspectorPackage.ps1'
+    $manifestRaw = Join-Path $root $pin.Manifest
+    if (-not (Test-Path -LiteralPath $verifierRaw -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $manifestRaw -PathType Leaf)) {
+        throw 'LSDR package manifest or verifier is missing.'
+    }
+    $verifier = Resolve-WinCareLocalPath -Path $verifierRaw
+    $manifest = Resolve-WinCareLocalPath -Path $manifestRaw
+    $cacheKey = "$root|$DistributionProfile|$($pin.ExecutionMode)|$($pin.ManifestHash)"
 
-    # Safe read-only session reuse: verifies manifest hash, verifier hash, and every
-    # executable's size+timestamp. Any modification forces full fail-closed verification.
+    # Safe read-only session reuse: verifies manifest hash, verifier hash, strict non-reparse
+    # file count, and every packaged file's SHA-256. Any mismatch forces full fail-closed verification.
     if ($AllowSessionReuse -and $script:SessionEngineCache.ContainsKey($cacheKey)) {
         $cached = $script:SessionEngineCache[$cacheKey]
         if (Test-WinCareSessionProofReusable -Cached $cached -Root $root -Manifest $manifest -Verifier $verifier -Pin $pin) {
@@ -110,12 +258,14 @@ function Confirm-WinCareEngine {
     }
 
     if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $pin.ManifestHash -or
-        (Get-FileHash -LiteralPath $verifier -Algorithm SHA256).Hash -ne $pin.VerifierHash) { throw 'Pinned LSDR package metadata does not match.' }
-    $arguments = @{PackageRoot=$root; ManifestPath=$manifest}
+        (Get-FileHash -LiteralPath $verifier -Algorithm SHA256).Hash -ne $pin.VerifierHash) {
+        throw 'Pinned LSDR package metadata does not match.'
+    }
+    $arguments = @{ PackageRoot = $root; ManifestPath = $manifest }
     $requireSigning = $DistributionProfile -eq 'Signed'
     if ($requireSigning) {
         $arguments.RequireSignatures = $true
-        $arguments.ExpectedThumbprint = $script:ExpectedSigner
+        $arguments.ExpectedThumbprint = $pin.ExpectedSigner
     }
     $proof = & $verifier @arguments
     if (-not $proof.isValid -or $proof.hashStatus -ne 'Passed' -or $proof.signaturesRequired -ne $requireSigning) {
@@ -125,13 +275,26 @@ function Confirm-WinCareEngine {
         throw 'LSDR package signature or publisher verification failed.'
     }
     $result = [pscustomobject]@{
-        Root=$root; Release=$script:EngineRelease; SourceCommit=$script:EngineSourceCommit
-        Profile=$DistributionProfile; Contract='1.0'; InspectorSchema='1.1'
-        HashStatus=$proof.hashStatus; SignatureStatus=$proof.signatureStatus; AllSignedReady=[bool]$proof.allSignedReady
+        Root            = $root
+        ExecutionMode   = $pin.ExecutionMode
+        Release         = $pin.EngineRelease
+        SourceCommit    = $pin.SourceCommit
+        Profile         = $DistributionProfile
+        Contract        = '1.0'
+        InspectorSchema = '1.1'
+        HashStatus      = $proof.hashStatus
+        SignatureStatus = $proof.signatureStatus
+        AllSignedReady  = [bool]$proof.allSignedReady
     }
-    $stamps = Get-WinCareExecutableStamps -Root $root -Files @($proof.files)
+    $stamps = Get-WinCarePackageFileStamps -Root $root -Files @($proof.files)
+    $totalFiles = Get-WinCareDirectoryFileCountStrict -Root $root
     if ($null -ne $stamps) {
-        $script:SessionEngineCache[$cacheKey] = [pscustomobject]@{ Proof=$result; Stamps=$stamps; VerifiedAtUtc=[datetime]::UtcNow.ToString('o') }
+        $script:SessionEngineCache[$cacheKey] = [pscustomobject]@{
+            Proof          = $result
+            Stamps         = $stamps
+            TotalFileCount = $totalFiles
+            VerifiedAtUtc  = [datetime]::UtcNow.ToString('o')
+        }
     }
     return $result
 }
@@ -147,10 +310,10 @@ function Invoke-WinCareInspector {
     $expectedView = if ($mode -eq 'Report') { 'Scan' } else { $mode }
     if ($Arguments.ContainsKey('Sources')) {
         Import-Module (Join-Path $proof.Root 'Core/InspectorRuntime.psm1') -DisableNameChecking -ErrorAction Stop
-        $parameters=$Arguments.Clone()
+        $parameters = $Arguments.Clone()
         $parameters.Remove('Mode')
-        $parameters.View=$expectedView
-        $packet=Invoke-WIQuery -Parameters $parameters -NoSave
+        $parameters.View = $expectedView
+        $packet = Invoke-WIQuery -Parameters $parameters -NoSave
     } else {
         $entry = Join-Path $proof.Root 'Inspect-Windows.ps1'
         $packet = & $entry @Arguments -Format Object -NoSave
@@ -161,20 +324,27 @@ function Invoke-WinCareInspector {
 
 function Assert-WinCareInspectorResult {
     param([object]$Packet,[string]$ExpectedView)
-    if (@($Packet).Count -ne 1 -or $null -eq $Packet -or
-        $Packet.PSObject.Properties['contractVersion'].Value -cne '1.0') { throw 'Unexpected LSDR response contract.' }
-    $inspector = $Packet.extensions.inspector
+    $contractVersion = Get-WinCareObjectProperty -InputObject $Packet -Name 'contractVersion'
+    if (@($Packet).Count -ne 1 -or $null -eq $Packet -or $contractVersion -cne '1.0') {
+        throw 'Unexpected LSDR response contract.'
+    }
+    $extensions = Get-WinCareObjectProperty -InputObject $Packet -Name 'extensions'
+    $inspector = Get-WinCareObjectProperty -InputObject $extensions -Name 'inspector'
+    if ($null -eq $inspector) { throw 'Unexpected LSDR result shape.' }
     $executionId = [guid]::Empty
     $runId = [guid]::Empty
     $observed = [datetimeoffset]::MinValue
-    if ($inspector.schemaVersion -cne '1.1' -or ($ExpectedView -and $inspector.view -cne $ExpectedView) -or
-        -not [guid]::TryParse([string]$Packet.executionId,[ref]$executionId) -or
-        -not [guid]::TryParse([string]$Packet.runId,[ref]$runId) -or
-        -not [datetimeoffset]::TryParse([string]$Packet.completedAtUtc,[ref]$observed) -or
-        $Packet.executionStatus -notin @('Completed','Partial','Failed','TimedOut','Cancelled') -or
-        $Packet.dataQuality -notin @('Complete','Partial','Unavailable','Unsupported') -or
-        $inspector.coverage -isnot [array] -or $inspector.evidence -isnot [array] -or
-        $Packet.findings -isnot [array] -or $Packet.errors -isnot [array]) { throw 'Unexpected LSDR result shape.' }
+    if ((Get-WinCareObjectProperty -InputObject $inspector -Name 'schemaVersion') -cne '1.1' -or
+        ($ExpectedView -and (Get-WinCareObjectProperty -InputObject $inspector -Name 'view') -cne $ExpectedView) -or
+        -not [guid]::TryParse([string](Get-WinCareObjectProperty -InputObject $Packet -Name 'executionId'),[ref]$executionId) -or
+        -not [guid]::TryParse([string](Get-WinCareObjectProperty -InputObject $Packet -Name 'runId'),[ref]$runId) -or
+        -not [datetimeoffset]::TryParse([string](Get-WinCareObjectProperty -InputObject $Packet -Name 'completedAtUtc'),[ref]$observed) -or
+        (Get-WinCareObjectProperty -InputObject $Packet -Name 'executionStatus') -notin @('Completed','Partial','Failed','TimedOut','Cancelled') -or
+        (Get-WinCareObjectProperty -InputObject $Packet -Name 'dataQuality') -notin @('Complete','Partial','Unavailable','Unsupported') -or
+        (Get-WinCareObjectProperty -InputObject $inspector -Name 'coverage') -isnot [array] -or
+        (Get-WinCareObjectProperty -InputObject $inspector -Name 'evidence') -isnot [array] -or
+        (Get-WinCareObjectProperty -InputObject $Packet -Name 'findings') -isnot [array] -or
+        (Get-WinCareObjectProperty -InputObject $Packet -Name 'errors') -isnot [array]) { throw 'Unexpected LSDR result shape.' }
 }
 
 function Read-WinCareInspectorReport {
@@ -182,10 +352,10 @@ function Read-WinCareInspectorReport {
     foreach ($name in @('InspectorCommon','InspectorContracts','InspectorRedaction')) {
         Import-Module (Join-Path $Proof.Root "Core/$name.psm1") -DisableNameChecking -ErrorAction Stop
     }
-    $packet=Read-WIJsonDocument -Path $Path -MaxBytes 16MB
+    $packet = Read-WIJsonDocument -Path $Path -MaxBytes 16MB
     if (-not (Test-WIResult -Result $packet).IsValid) { throw 'Select a valid Inspector report JSON.' }
     Assert-WinCareInspectorResult -Packet $packet
     return (Protect-WIObject -InputObject $packet)
 }
 
-Export-ModuleMember -Function Get-WinCareEnginePin,Get-WinCareLocalAppDataPath,Resolve-WinCareLocalPath,Confirm-WinCareEngine,Invoke-WinCareInspector,Read-WinCareInspectorReport
+Export-ModuleMember -Function Get-WinCareProductVersion,Get-WinCareDefaultEngineRoot,Get-WinCareExecutionContext,Get-WinCareEnginePin,Get-WinCareLocalAppDataPath,Resolve-WinCareLocalPath,Confirm-WinCareEngine,Invoke-WinCareInspector,Read-WinCareInspectorReport

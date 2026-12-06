@@ -3,12 +3,12 @@
 Local-first Windows system diagnostics, investigation, maintenance, and historical-data management.
 
 [![Build](https://img.shields.io/github/actions/workflow/status/magedye/wincare/ci.yml?branch=main)](https://github.com/magedye/wincare/actions)
-[![Version](https://img.shields.io/badge/version-2.0.0-blue)](VERSION)
+[![Version](https://img.shields.io/badge/version-2.0.0--rc.2-blue)](VERSION)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ## Overview
 
-WinCare v2 is a unified Windows management, diagnostics, investigation, maintenance, and historical-data-management product. It consolidates **WinCare 4.x** (desktop shell and automation interface) and **LSDR 0.x** (internal diagnostics engine) into one authoritative source repository.
+WinCare v2 is a unified Windows management, diagnostics, investigation, maintenance, and historical-data-management product. It consolidates **WinCare 4.x** (desktop shell and automation interface) and **LSDR 0.x** (internal diagnostics engine) into one authoritative source repository (`magedye/wincare`) with one authoritative product version (`VERSION`, currently `2.0.0-rc.2`).
 
 The product is **local-first**, **read-only by default**, and targets **Windows PowerShell 5.1**. There is no resident service, no network dependency, and no persistent background monitoring.
 
@@ -16,269 +16,183 @@ The product is **local-first**, **read-only by default**, and targets **Windows 
 
 | Capability | Description |
 |------------|-------------|
-| System diagnostics | Health profiles, symptom scenarios, correlation rules (C001–C010) |
-| Windows Inspector | Structured automation interface for local discovery and reporting |
+| System diagnostics | Health profiles (`Quick`, `Standard`, `Full`, `Custom`), symptom scenarios, correlation rules (`C001`–`C010`) |
+| Windows Inspector | Structured automation interface for local discovery, search, watch, ports, SRUM, and reporting |
 | Process investigation | Process trees, relationships, startup entries, services, scheduled tasks |
-| Network investigation | Interfaces, routes, connections, DNS, offline SRUM imports |
-| Resource analysis | CPU, memory, disk, SMART, storage analysis |
-| Historical data management | SQLite history, search, filter, pin, annotate, baseline, compare, archive, backup, restore |
-| Governed remediation | Action preview, approval, execution, audit, recovery |
-| Settings and favorites | Global and per-feature preferences, pinned features, saved presets |
-| Reporting | HTML, JSON, CSV, text reports; ShareSafe masking |
+| Network investigation | Interfaces, routes, connections, DNS, offline SRUM CSV imports |
+| Resource analysis | CPU, memory, disk, SMART, storage, and workspace analysis |
+| Historical data management | Shared SQLite history, search, filter, pin, annotate, baseline, compare, archive, backup, restore |
+| Governed remediation | Action preview, single-use expiring approval, execution, post-verification, audit chain, DPAPI recovery custody |
+| Settings and favorites | Global and per-feature preferences, pinned features, saved view presets |
+| Reporting | HTML, JSON, CSV, text reports; mandatory secret redaction and ShareSafe masking |
 
 ## Supported Windows Environments
 
 - Windows 10 and Windows 11 (current and recent builds)
-- Windows PowerShell 5.1 (mandatory runtime)
-- PowerShell 7 compatibility verified where supported
+- Windows PowerShell 5.1 (`powershell.exe`) — **mandatory runtime**
+- PowerShell 7 (`pwsh.exe`) — supplementary compatibility verified for LSDR engine suites
 
 ## Runtime and Build Prerequisites
 
 - Windows PowerShell 5.1 (`powershell.exe`)
-- Pester 5.x (for test execution)
+- .NET Framework 4.x (built-in Windows WPF, `ZipArchive`, and `csc.exe` for SQLite adapter provenance verification)
+- Pester 5.x (`5.5.0`–`5.9.x`, for test execution)
 - PSScriptAnalyzer (for static analysis)
-- .NET Framework (for WPF and ZipArchive)
+- Git (for clean-tree build provenance)
 
-## Download
+## Execution Models: Source Development vs. Packaged Product
+
+WinCare enforces fail-closed engine integrity verification in **both** execution modes without disabling tamper detection or accepting arbitrary manifests:
+
+- **Source-development mode (`SourceDevelopment`)**: In a Git source checkout, `Engine/LSDR/` contains engine source, tests, and quarantined references. Run `.\Tools\Build-WinCare.ps1 -PrepareDev` once (and after any engine source changes) to build and verify a clean runtime engine into the gitignored `.wincare-dev\Engine\LSDR` directory with an integrity pin at `.wincare-dev\engine-pin.json`.
+- **Packaged-product mode (`Packaged`)**: `.\Tools\Build-WinCare.ps1 -OutputDirectory <fresh-dir>` builds the internal engine from `Engine/LSDR/`, verifies `Lsdr.Sqlite.dll` provenance, binds the exact engine manifest/verifier SHA-256 hashes and source commit into the packaged `Desktop/Engine.psm1`, and emits `WinCare-<version>-<Profile>.zip` plus `WinCare-<version>-<Profile>.manifest.json`. Packaged builds ignore `.wincare-dev/` completely and operate independently of any source checkout.
+
+## Distribution Profiles
 
 ### Standard Distribution (default)
 
-Download `WinCare-2.0.0-Standard.zip` from the [Releases](https://github.com/magedye/wincare/releases) page. No signing certificate required.
+`WinCare-2.0.0-rc.2-Standard.zip` — unsigned scripts verified by SHA-256 (`WINCARE-MANIFEST.json` and `Engine/LSDR/PACKAGE-MANIFEST.json`). No signing certificate is required.
 
 ### Optional Signed Distribution
 
-Download `WinCare-2.0.0-Signed.zip` for managed environments requiring Authenticode and AllSigned qualification. Signing resources must be separately available.
+`WinCare-2.0.0-rc.2-Signed.zip` — built only when an explicit `-DistributionProfile Signed -SignerThumbprint <40-hex>` is supplied using an already available local Code Signing certificate. Enforces Authenticode verification and AllSigned readiness without generating, installing, or modifying certificates or host trust stores.
 
 ## Launch Instructions
 
-### From Source
+### From a Clean Source Clone (Windows PowerShell 5.1)
 
 ```powershell
-# Clone the repository
+# 1. Clone the repository
 git clone https://github.com/magedye/wincare.git
 cd wincare
 
-# Validate prerequisites
-.\Tools\Invoke-LsdrStaticAnalysis.ps1
+# 2. Prepare the verified local development engine (.wincare-dev/)
+.\Tools\Build-WinCare.ps1 -PrepareDev
 
-# Run tests
-Invoke-Pester -Path .\Tests
+# 3. Run unified static analysis and PS 5.1 parse gate
+.\Tools\Invoke-WinCareStaticAnalysis.ps1
 
-# Build the product
-.\Tools\Build-Release.ps1 -ReleaseCandidate 2.0.0
+# 4. Run active WinCare and LSDR tests (Pester 5.x under Windows PowerShell 5.1)
+Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
+Invoke-Pester -Path .\Tests\WinCare.Integration.Tests.ps1
+Invoke-Pester -Path .\Engine\LSDR\Tests\Unit, .\Engine\LSDR\Tests\Contract, .\Engine\LSDR\Tests\Safety
+.\Engine\LSDR\Tests\Inspector\Run-Tests.ps1
 
-# Run WinCare (read-only by default)
-.\WinCare.ps1 -Action Doctor
-.\WinCare.ps1 -Action Scan -Profile Quick -Mode ReadOnly
-.\WinCare.ps1 -Action Scenario -Scenario SlowComputer
+# 5. Launch the WPF desktop console (STA Windows PowerShell 5.1)
+.\Run.bat
+# or directly in STA Windows PowerShell 5.1:
+.\WinCare.ps1
 ```
 
-### From Extracted Package
-
-1. Extract `WinCare-2.0.0-Standard.zip` to a local directory.
-2. Run `.\WinCare.ps1 -Action Doctor` from the extracted directory.
-3. No source tree required.
-
-### Desktop GUI
-
-The WPF desktop console launches from `WinCare.ps1` or `Run.bat`. Use `-Action Scan -Profile Quick -Mode ReadOnly` for a read-only health scan.
-
-## Desktop Workflows
-
-- **Scan**: Run a diagnostic profile (Quick / Standard / Full / Custom)
-- **Scenario**: Diagnose a symptom scenario (e.g., SlowComputer)
-- **Settings**: Configure appearance, display, diagnostics, reports, storage, security
-- **Favorites**: Pin features, save view presets
-- **Historical Data**: Browse, search, filter, pin, annotate, baseline, compare, archive, backup, restore
-- **Management**: Process closure, startup changes, service management, cleanup, quarantine, recovery
-
-## CLI and Automation Usage
+### Building and Verifying the Standard Package
 
 ```powershell
-# Doctor / readiness check
-.\WinCare.ps1 -Action Doctor
+# Build from a clean checkout to an output directory outside the repository
+.\Tools\Build-WinCare.ps1 -OutputDirectory C:\Temp\wincare-build -LocalCandidate
 
-# Read-only scan
-.\WinCare.ps1 -Action Scan -Profile Quick -Mode ReadOnly
-
-# History
-.\WinCare.ps1 -Action History
-
-# Report for a specific run
-.\WinCare.ps1 -Action Report -RunId <RunId>
-
-# Maintenance (retention policy)
-.\WinCare.ps1 -Action Maintenance
-
-# Preview a remediation action (WhatIf)
-.\WinCare.ps1 -Action Remediate -RemediationId LSDR.REM.ClearDnsCache -WhatIf
+# Extract and verify integrity independently of the source checkout
+Expand-Archive -LiteralPath C:\Temp\wincare-build\WinCare-2.0.0-rc.2-Standard.zip -DestinationPath C:\Temp\wincare-app
+.\Tools\Test-WinCarePackage.ps1 -PackageRoot C:\Temp\wincare-app -ExpectedProfile Standard
 ```
 
-## Internal Engine Execution
+### From an Extracted Package
 
-The LSDR engine runs independently as `Engine/LSDR/lsdr.ps1`:
+1. Verify the ZIP SHA-256 against the release checksum or `.manifest.json` receipt.
+2. Extract `WinCare-2.0.0-rc.2-Standard.zip` to a local directory.
+3. Run `.\Tools\Test-WinCarePackage.ps1 -PackageRoot . -ExpectedProfile Standard` to verify package and engine integrity.
+4. Launch the WPF desktop console with `.\Run.bat` (or `.\WinCare.ps1` in STA Windows PowerShell 5.1), or run bounded CLI automation queries with `.\WinCare.ps1 -Feature <id>`. No source checkout is required.
+
+## CLI and Automation Usage (`WinCare.ps1`)
+
+Run all commands under Windows PowerShell 5.1 (`powershell.exe`):
+
+```powershell
+# List all registered WinCare features (JSON)
+.\WinCare.ps1 -ListFeatures
+
+# Verify internal engine integrity and execution binding
+.\WinCare.ps1 -Feature package
+
+# Check host readiness, permissions, and evidence sources
+.\WinCare.ps1 -Feature readiness
+
+# Read-only system health summary
+.\WinCare.ps1 -Feature system
+
+# Read-only LSDR health scan (Quick profile)
+.\WinCare.ps1 -Feature diagnostics -Options @{ Profile = 'Quick' }
+
+# Symptom scenario diagnostics
+.\WinCare.ps1 -Feature scenario -InputValue SlowComputer
+
+# Browse shared SQLite history
+.\WinCare.ps1 -Feature history-data -Options @{ Operation = 'List' }
+
+# Review management catalog (read-only)
+.\WinCare.ps1 -Feature management
+
+# Preview a governed remediation action (no system changes)
+.\WinCare.ps1 -Feature action-preview -InputValue 'LSDR.REM.ClearDnsCache'
+```
+
+## Direct Internal LSDR Engine Invocation
+
+The internal LSDR engine remains independently invocable for programmatic/CLI use via `Engine/LSDR/lsdr.ps1` (in source checkout or extracted package):
 
 ```powershell
 .\Engine\LSDR\lsdr.ps1 -Action Doctor
 .\Engine\LSDR\lsdr.ps1 -Action Scan -Profile Quick -Mode ReadOnly
+.\Engine\LSDR\lsdr.ps1 -Action Scenario -Scenario SlowComputer
+.\Engine\LSDR\lsdr.ps1 -Action Remediate -RemediationId LSDR.REM.ClearDnsCache -WhatIf
 ```
 
-## Settings
+## Desktop Workflows
 
-- **Global preferences**: theme, font size, density, time format, startup page
-- **Per-feature settings**: default health profile, export format, output directory
-- **Display settings**: default view mode (Structured / Compact / Detailed), max display rows (50–5000)
-- **Data storage**: retention days, auto-save history, backup directory, protection of baselines
-- **Security**: privilege banners, approval confirmation, mandatory secret redaction
+- **Dashboard**: Verified engine status, active preferences, and recent historical runs
+- **Health diagnostics & Symptom scenarios**: `Quick` / `Standard` / `Full` / `Custom` profiles and symptom-driven scopes
+- **Processes, Startup, Services, Tasks, Network, Projects, SRUM**: Focused read-only investigation views
+- **Settings**: 11 validated preference categories (appearance, display, diagnostics, reports, performance, storage, security)
+- **Favorites**: Pinned features and saved view presets (navigation-only; never triggers automatic collection or mutations)
+- **History & Data**: Shared SQLite history browsing, search, filter, pin, annotate, baseline, compare, archive, backup, restore, retention
+- **Governed Management**: Explicit preview, 5-minute single-use approval with exact phrase, post-execution verification, hash-chained audit, DPAPI-protected recovery custody
 
-## Favorites
+## Historical Data Storage & Protection
 
-Pin frequently used features and save view presets with filter and kind. Favorites open without automatically collecting data.
-
-## Historical Data Management
-
-Shared SQLite database under `%LOCALAPPDATA%\LSDR\History\lsdr-history.db`:
-
-- Browse, search, filter historical runs
-- Pin and protect important records
-- Annotate with display names, notes, tags
-- Save named baselines for comparison
-- Compare two runs or baselines
-- Archive and unarchive records
-- Delete eligible records (pinned and baseline records protected)
-- Backup and restore the database
-- Retention policy and integrity checks
-
-## Database Location
-
-- LSDR: `%LOCALAPPDATA%\LSDR\History\lsdr-history.db`
-- WinCare: `%LOCALAPPDATA%\WinCare\LSDR\History\lsdr-history.db` (shared)
-
-Override with `-DataPath` on the command line.
-
-## Data Protection
-
-- No credentials, keys, tokens, or secure strings serialized
-- ShareSafe masking in reports
-- Audit chain: hash-chained audit records
-- Recovery custody: protected recovery records for rollback
-- SQLite backups use consistent snapshot method
-
-## Backup and Restoration
-
-- Backup the SQLite database using SQLite's consistent backup mechanism
-- Restore creates a verified pre-restore backup (`.bak`) first
-- Pinned and baseline records are protected from deletion
-- Retention policy manages historical record lifecycle
-
-## Governed Management and Recovery
-
-- Every state-changing action requires preview and explicit approval
-- Approvals expire after five minutes; single-use within the window
-- Exact approval phrase required; wrong phrase rejected
-- Consumed approvals cannot be reused
-- Expired plans require fresh preview
-- All actions audited; recovery records enable rollback
+- Shared SQLite database: `%LOCALAPPDATA%\LSDR\History\lsdr-history.db` (overridable via `-DataPath` in LSDR CLI)
+- WinCare preferences, audit custody, and recovery records: `%LOCALAPPDATA%\WinCare\`
+- Backups use SQLite's consistent backup mechanism; restore creates a verified pre-restore backup first and never overwrites native audit or DPAPI recovery custody
+- Mandatory secret redaction cannot be disabled in preferences; ShareSafe masking protects exported reports
 
 ## Security Model
 
-- Standard build: unsigned scripts, no project certificate required
-- Signed build: Authenticode + AllSigned qualification, explicit profile
-- Host execution policy preserved; never bypassed or modified
-- No execution-policy changes, no remoting, no download-and-execute
-- No plaintext credentials; no credential-vault workflows
-
-## Qualification Boundaries
-
-- Windows PowerShell 5.1 mandatory; GUI tests require STA apartment
-- Local qualification on disposable targets only; never against owner's production settings
-- No "Production Ready" claim without disposable Windows VM evidence
-- Standard qualification: unit, contract, integration, safety, security, performance tests
-
-## Architecture Overview
-
-```
-WinCare v2
-├── Desktop/           # WPF presentation layer
-├── Engine/LSDR/       # Internal diagnostics engine
-├── Configuration/     # Apps, features, language settings
-├── Tests/             # Unit, contract, integration tests
-├── Tools/             # Build, static analysis, signing tools
-├── Docs/              # Documentation
-├── Legacy/Win11Debloat/ # Upstream reference (preserved)
-├── WinCare.ps1        # CLI entry point
-├── Run.bat            # Batch launcher
-└── VERSION            # Product version (2.0.0)
-```
+- Fail-closed SHA-256 verification of engine manifests, verifier scripts, and runtime files
+- Trusted module discovery without executing module code
+- `Lsdr.Sqlite.dll` source-to-binary IL and P/Invoke (`System32\winsqlite3.dll`) provenance verified by `.\Engine\LSDR\Tools\Build-SqliteAdapter.ps1 -Verify`
+- Host execution policy preserved; WinCare never runs `Set-ExecutionPolicy`, never installs certificates, never modifies trust stores, and never removes Mark-of-the-Web markers
+- No `Invoke-Expression`, no encoded commands, no credential-vault workflows
 
 ## Repository Structure
 
-| Directory | Contents |
-|-----------|----------|
-| `Desktop/` | WPF desktop application, settings, history, management |
-| `Engine/LSDR/` | LSDR diagnostics engine (Core, Modules, Profiles, Rules, etc.) |
-| `Configuration/` | Application and feature configuration (Apps, Features, Languages) |
-| `Tests/` | Test suites (unit, contract, integration, GUI) |
-| `Tools/` | Build, static analysis, packaging tools |
-| `Docs/` | Documentation |
-| `Legacy/Win11Debloat/` | Upstream Win11Debloat reference (preserved) |
-| `.github/workflows/` | CI pipeline |
-
-## Clean Clone Instructions
-
-```powershell
-# Fresh clone
-git clone https://github.com/magedye/wincare.git D:\APP\WinCare
-cd D:\APP\WinCare
-
-# Build
-.\Tools\Build-Release.ps1 -ReleaseCandidate 2.0.0
-
-# Test
-Invoke-Pester -Path .\Tests
-
-# Run
-.\WinCare.ps1 -Action Doctor
-```
-
-The fresh clone must build, test, package, and execute independently of any previous development paths.
-
-## Build and Test Commands
-
-```powershell
-# Static analysis (must be error-free)
-.\Tools\Invoke-LsdrStaticAnalysis.ps1
-
-# All tests
-Invoke-Pester -Path .\Tests
-
-# Build release package
-.\Tools\Build-Release.ps1 -ReleaseCandidate 2.0.0
-
-# Build from clean tree (records commit SHA)
-.\Tools\Build-Release.ps1
-```
+| Directory / File | Purpose |
+|------------------|---------|
+| `Desktop/` | WPF presentation layer, request orchestration, engine verification, settings, history, governed management |
+| `Engine/LSDR/` | Internal LSDR diagnostics & investigation engine (`Core/`, `Modules/`, `Profiles/`, `Rules/`, `Schemas/`, `Tools/`, `Tests/`) |
+| `Configuration/` | Feature and application catalogs (`Apps.json`, `Features.json`, `DefaultSettings.json`, `Languages/`) |
+| `Tools/` | Unified build (`Build-WinCare.ps1`), static analysis (`Invoke-WinCareStaticAnalysis.ps1`), package verifier (`Test-WinCarePackage.ps1`) |
+| `Tests/` | Active WinCare integration, candidate, and STA WPF desktop qualification scripts |
+| `Docs/` | Coverage matrices and preserved historical qualification records |
+| `Legacy/Win11Debloat/` | Preserved upstream Win11Debloat reference (excluded from active execution and packages) |
+| `WinCare.ps1` / `Run.bat` | Product CLI/GUI entry point and Windows PowerShell 5.1 STA launcher |
+| `VERSION` | Single authoritative product version (`2.0.0-rc.2`) |
 
 ## Contribution Guidance
 
-- Follow the engineering instructions in `AGENTS.md`
-- Windows PowerShell 5.1 syntax only; no PS7-only operators
-- `Set-StrictMode -Version Latest`; no global mutable state
-- Approved `Verb-Noun` names; `[CmdletBinding()]`; typed parameters
-- No `Invoke-Expression`, no encoded commands, no execution-policy bypass
-- No generic "Fix All" or auto-fix features
-- English-only runtime output
-- All changes verified against acceptance criteria before commit
+See [AGENTS.md](AGENTS.md) and [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## Licensing
 
-MIT License for owner-controlled code. Third-party notices preserved in `NOTICE.md`.
-
-Upstream attribution:
-- WinCare 4.x: original WinCare contributors
-- LSDR 0.x: original LSDR contributors
-- Win11Debloat: Raphire (MIT License) — preserved under `Legacy/Win11Debloat/`
+MIT License for owner-controlled code. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for attribution and third-party notices (including `Engine/LSDR/LICENSE`, `Engine/LSDR/NOTICE.md`, and upstream Raphire/Win11Debloat attribution).
 
 ## Transition from Previous Releases
 
-WinCare v2 replaces WinCare 4.x and LSDR 0.x. Previous version identifiers (4.2.0-rc.4, 4.3.0-rc.1, 0.2.0-rc.7, 0.3.0-rc.2) remain in original Git history, tags, and release artifacts. The transition is an intentional owner-approved version reset. Version comparisons must not reject this migration as an unsupported downgrade.
+WinCare v2 consolidates WinCare 4.x and LSDR 0.x under one product version line (`2.0.0-rc.2`). Previous version identifiers (`4.2.0-rc.4`, `4.3.0-rc.1`, `0.2.0-rc.7`, `0.3.0-rc.2`) remain preserved in Git history, tags, and historical records.

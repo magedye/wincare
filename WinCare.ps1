@@ -11,9 +11,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 for this candidate.' }
-if (-not $EngineRoot) { $EngineRoot=Join-Path $PSScriptRoot 'Engine/LSDR' }
 $desktop=Join-Path $PSScriptRoot 'Desktop'
+Import-Module (Join-Path $desktop 'Engine.psm1') -DisableNameChecking
 Import-Module (Join-Path $desktop 'Requests.psm1') -DisableNameChecking
+if (-not $EngineRoot) { $EngineRoot=Get-WinCareDefaultEngineRoot }
 if ($ListFeatures) { Get-WinCareCatalog | ConvertTo-Json -Depth 5; return }
 if ($Feature) {
     $result=Invoke-WinCareBoundedRequest -Feature $Feature -EngineRoot $EngineRoot -InputValue $InputValue -OtherInput $OtherInput -Options $Options

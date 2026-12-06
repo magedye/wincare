@@ -46,6 +46,13 @@ $commitSha = (git -C $repoRoot rev-parse HEAD 2>$null).Trim()
 if ([string]::IsNullOrWhiteSpace($commitSha)) {
     throw 'Unable to determine the current Git commit SHA.'
 }
+$sourceEpoch = [string](git -C $repoRoot show -s --format=%ct $commitSha 2>$null)
+$entryTime = if ($sourceEpoch -match '^\d+$') { [DateTimeOffset]::FromUnixTimeSeconds([long]$sourceEpoch) } else { [DateTimeOffset]::UtcNow }
+$manifestBuiltAtUtc = if (-not $AllowDirtyTree -and [string]::IsNullOrWhiteSpace($gitStatus) -and $sourceEpoch -match '^\d+$') {
+    $entryTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+} else {
+    $buildTimestampUtc
+}
 
 $includePaths = @(
     'Core', 'Modules', 'Profiles', 'Rules', 'Schemas', 'Scenarios',
@@ -125,25 +132,30 @@ try {
         Copy-Item -LiteralPath $evidence -Destination (Join-Path $stagingDir 'QUALIFICATION.json')
         $fileCount++
     }
+    $relPaths = [string[]]@(
+        Get-ChildItem -LiteralPath $stagingDir -Recurse -File | ForEach-Object {
+            $_.FullName.Substring($stagingDir.Length + 1).Replace('\', '/')
+        }
+    )
+    [Array]::Sort($relPaths, [StringComparer]::Ordinal)
     $records = @(
-        Get-ChildItem -LiteralPath $stagingDir -Recurse -File | Sort-Object FullName | ForEach-Object {
+        foreach ($relPath in $relPaths) {
+            $item = Get-Item -LiteralPath (Join-Path $stagingDir $relPath)
             [pscustomobject]@{
-                path = $_.FullName.Substring($stagingDir.Length + 1).Replace('\', '/')
-                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                sizeBytes = $_.Length
+                path = $relPath
+                sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                sizeBytes = $item.Length
             }
         }
     )
     $packageManifest = [pscustomobject]@{
         schemaVersion = '1.0'; productVersion = $productVersion; commitSha = $commitSha
-        releaseCandidate = $ReleaseCandidate; signingState = 'UnsignedBuild'; builtAtUtc = $buildTimestampUtc; files = $records
+        releaseCandidate = $ReleaseCandidate; signingState = 'UnsignedBuild'; builtAtUtc = $manifestBuiltAtUtc; files = $records
     }
     $packageManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stagingDir 'PACKAGE-MANIFEST.json') -Encoding UTF8
     $fileCount++
     $zipName = [IO.Path]::GetFileName($zipPath)
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-    $sourceEpoch = [string](git -C $repoRoot show -s --format=%ct $commitSha 2>$null)
-    $entryTime = if ($sourceEpoch -match '^\d+$') { [DateTimeOffset]::FromUnixTimeSeconds([long]$sourceEpoch) } else { [DateTimeOffset]::UtcNow }
     $zipStream = [IO.File]::Open($zipPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
     try {
         $archive = [IO.Compression.ZipArchive]::new($zipStream, [IO.Compression.ZipArchiveMode]::Create)

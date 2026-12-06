@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   static-analysis:
-    name: PowerShell Static Analysis
+    name: Static Analysis, PS 5.1 Parser & SQLite Provenance
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -23,121 +23,176 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify Windows PowerShell 5.1 availability
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $PSVersionTable.PSVersion.ToString()
+          Write-Output "Windows PowerShell version: $version ($($PSVersionTable.PSEdition))"
+          if ($PSVersionTable.PSEdition -ne 'Desktop' -or $version -notmatch '^5\.1\.') {
+            throw "Expected Windows PowerShell 5.1 Desktop edition, got $version ($($PSVersionTable.PSEdition))"
+          }
+
       - name: Install PSScriptAnalyzer
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -Confirm:$false
           Import-Module PSScriptAnalyzer
 
-      - name: Run PSScriptAnalyzer on WinCare Desktop
-        shell: pwsh
+      - name: Run unified WinCare static analysis and PS 5.1 parse gate
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $issues = @(Invoke-ScriptAnalyzer -Path './Desktop' -Recurse -Severity Error)
-          if ($issues.Count -gt 0) {
-            $issues | Format-Table -AutoSize
-            throw "PSScriptAnalyzer reported $($issues.Count) Error(s) in Desktop/."
-          }
+          & ./Tools/Invoke-WinCareStaticAnalysis.ps1
 
-      - name: Run PSScriptAnalyzer on LSDR Engine
-        shell: pwsh
+      - name: Verify SQLite adapter source-to-binary provenance
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $issues = @(foreach ($p in @('./Engine/LSDR/Core', './Engine/LSDR/Modules', './Engine/LSDR/Tools')) {
-            if (Test-Path $p) { Invoke-ScriptAnalyzer -Path $p -Recurse -Severity Error }
-          })
-          if ($issues.Count -gt 0) {
-            $issues | Format-Table -AutoSize
-            throw "PSScriptAnalyzer reported $($issues.Count) Error(s) in Engine/LSDR/."
-          }
+          $proof = & ./Engine/LSDR/Tools/Build-SqliteAdapter.ps1 -Verify
+          if (-not $proof.Verified) { throw 'SQLite adapter provenance verification failed.' }
+          Write-Output "SQLite adapter verified: SHA256=$($proof.AssemblySha256) Fingerprint=$($proof.FingerprintSha256)"
 
-  unit-tests:
-    name: Unit and Contract Tests
+  ps51-tests:
+    name: Mandatory Windows PowerShell 5.1 Qualification
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Install Pester
-        shell: pwsh
+      - name: Install Pester 5.x (documented supported version)
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Install-Module -Name Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -Confirm:$false
-          Import-Module Pester -MinimumVersion 5.0
+          Install-Module -Name Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Scope CurrentUser -Force -AllowClobber -Confirm:$false
+          $pester = Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force -PassThru
+          Write-Output "Loaded Pester $($pester.Version) under Windows PowerShell $($PSVersionTable.PSVersion)"
 
-      - name: Run LSDR Unit, Contract, and Safety suites
-        shell: pwsh
+      - name: Prepare source-development engine (.wincare-dev)
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          $prep = & ./Tools/Build-WinCare.ps1 -PrepareDev
+          Write-Output "Prepared dev engine: LSDR $($prep.engineRelease) commit=$($prep.sourceCommit) manifest=$($prep.manifestSha256)"
+
+      - name: Run LSDR Unit, Contract, and Safety suites (PS 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
           $cfg = New-PesterConfiguration
           $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety')
           $cfg.Run.Exit = $true
           $cfg.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $cfg
 
-      - name: Run WinCare Integration Tests
-        shell: pwsh
+      - name: Run LSDR Windows Inspector self-test (PS 5.1)
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          & ./Engine/LSDR/Tests/Inspector/Run-Tests.ps1 -Quiet | Format-List
+
+      - name: Run WinCare Integration & Security Tests (PS 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
           $cfg = New-PesterConfiguration
           $cfg.Run.Path = @('./Tests/WinCare.Integration.Tests.ps1')
           $cfg.Run.Exit = $true
           $cfg.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $cfg
 
-  package-build:
-    name: Build Standard Package and Verify Integrity
+  package-qualification:
+    name: Clean Build, Integrity & Extracted-Package Qualification (PS 5.1 STA)
     runs-on: windows-latest
-    timeout-minutes: 25
-    needs: [static-analysis, unit-tests]
+    timeout-minutes: 30
+    needs: [static-analysis, ps51-tests]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Build LSDR engine package
+      - name: Install Pester 5.x for extracted-package regression suite
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $lsdrOut = Join-Path $env:RUNNER_TEMP 'lsdr-ci-pkg'
-          & ./Engine/LSDR/Tools/Build-Release.ps1 -OutputDirectory $lsdrOut -ReleaseCandidate '0.3.0-rc.2'
-          $lsdrManifest = Get-Content -LiteralPath (Join-Path $lsdrOut 'LSDR-0.3.0-rc.2-Standard.manifest.json') | ConvertFrom-Json
-          echo "LSDR_ZIP=$($lsdrManifest.zipFileName)" >> $env:GITHUB_ENV
-          echo "LSDR_ZIP_PATH=$($lsdrManifest.zipFileName)" >> $env:GITHUB_ENV
+          Install-Module -Name Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Scope CurrentUser -Force -AllowClobber -Confirm:$false
 
-      - name: Build Standard release package
+      - name: Build Standard WinCare package from clean checkout
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -LiteralPath './VERSION' -Raw -Encoding UTF8).Trim()
           $out = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg'
-          $lsdrZip = Join-Path $env:RUNNER_TEMP 'lsdr-ci-pkg' $env:LSDR_ZIP
-          $manifest = & ./Tools\Build-WinCareCandidate.ps1 -LsdrZip $lsdrZip -OutputDirectory $out -Profile Standard -LocalCandidate
-          Write-Output "Built: $($manifest.zipFileName) SHA256=$($manifest.sha256)"
+          $summary = & ./Tools/Build-WinCare.ps1 -OutputDirectory $out -DistributionProfile Standard -LocalCandidate
+          if ($summary.productVersion -ne $version) { throw "Version mismatch: $($summary.productVersion) vs $version" }
+          if (-not (Test-Path -LiteralPath $summary.artifact -PathType Leaf)) { throw "Artifact missing: $($summary.artifact)" }
+          if (-not (Test-Path -LiteralPath $summary.receiptPath -PathType Leaf)) { throw "Receipt missing: $($summary.receiptPath)" }
+          $actualHash = (Get-FileHash -LiteralPath $summary.artifact -Algorithm SHA256).Hash
+          if ($actualHash -ne $summary.sha256) { throw "ZIP SHA-256 mismatch: expected $($summary.sha256), got $actualHash" }
+          Write-Output "Built $($summary.zipFileName) SHA256=$actualHash Files=$($summary.fileCount) Commit=$($summary.sourceCommit)"
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "WINCARE_ZIP=$($summary.artifact)`nWINCARE_RECEIPT=$($summary.receiptPath)`n", [Text.UTF8Encoding]::new($false))
 
-      - name: Verify package manifest and SHA-256
+      - name: Extract package independently and verify integrity
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $out = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg'
-          $manifestPath = Join-Path $out 'WinCare-2.0.0-rc.2-Standard.manifest.json'
-          if (-not (Test-Path -LiteralPath $manifestPath)) {
-            throw "Package manifest not found: $manifestPath"
-          }
-          $manifest = Get-Content -LiteralPath $manifestPath | ConvertFrom-Json
-          $zipPath = Join-Path $out $manifest.zipFileName
-          $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
-          if ($actualHash -ne $manifest.sha256) {
-            throw "SHA-256 mismatch: expected $($manifest.sha256), got $actualHash"
-          }
-          Write-Output "Package verified: $($manifest.zipFileName) SHA256=$actualHash"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $extractDir = Join-Path $env:RUNNER_TEMP 'wincare-extracted'
+          [IO.Compression.ZipFile]::ExtractToDirectory($env:WINCARE_ZIP, $extractDir)
+          $verify = & ./Tools/Test-WinCarePackage.ps1 -PackageRoot $extractDir -ExpectedProfile Standard
+          Write-Output "Verified extracted package: Version=$($verify.productVersion) Files=$($verify.verifiedFiles) Mode=$($verify.engineProof.ExecutionMode)"
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "WINCARE_EXTRACTED=$extractDir`n", [Text.UTF8Encoding]::new($false))
 
-  ps51-compatibility:
-    name: Windows PowerShell 5.1 Compatibility
+      - name: Smoke-test extracted package CLI workflows independently of source checkout
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location $env:WINCARE_EXTRACTED
+          try {
+            $catalog = (& .\WinCare.ps1 -ListFeatures) | ConvertFrom-Json
+            if ($catalog.Items.Count -lt 40) { throw "Unexpected feature count: $($catalog.Items.Count)" }
+            foreach ($feat in @('package', 'readiness', 'system', 'management')) {
+              $resp = (& .\WinCare.ps1 -Feature $feat) | ConvertFrom-Json
+              Write-Output "Feature '$feat': status=$($resp.status) elapsedMs=$($resp.elapsedMs)"
+              if ($resp.status -notin @('Completed', 'Partial')) {
+                throw "Extracted feature '$feat' returned unexpected status '$($resp.status)': $($resp.message)"
+              }
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Run Integration & Tamper-Detection Pester tests from extracted package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
+          $cfg = New-PesterConfiguration
+          $cfg.Run.Path = @(Join-Path $env:WINCARE_EXTRACTED 'Tests\WinCare.Integration.Tests.ps1')
+          $cfg.Run.Exit = $true
+          $cfg.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $cfg
+
+      - name: Run WPF desktop qualification in STA Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testScript = Join-Path $env:WINCARE_EXTRACTED 'Tests\Test-WinCareDesktop.ps1'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $out = & powershell.exe -STA -NoProfile -NonInteractive -File $testScript -AppRoot $env:WINCARE_EXTRACTED -EngineRoot $engineRoot -Profile Standard
+          if ($LASTEXITCODE -ne 0) { throw "WPF STA desktop qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+  ps7-compatibility:
+    name: Supplementary PowerShell 7 Engine Compatibility
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -146,37 +201,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify PowerShell 5.1 availability
-        shell: powershell
+      - name: Install Pester 5.x (PS 7)
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
-            throw "Windows PowerShell 5.1 (powershell.exe) not found on runner."
-          }
-          $version = & powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
-          Write-Output "PowerShell 5.1 version: $version"
-          if ($version -notmatch '^5\.1\.') {
-            throw "Expected Windows PowerShell 5.1, got $version"
-          }
+          Install-Module -Name Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Scope CurrentUser -Force -AllowClobber -Confirm:$false
 
-      - name: Verify no PS7-only syntax in product code
-        shell: powershell
+      - name: Run LSDR Unit, Contract, and Safety suites under PowerShell 7
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # Use the native PowerShell parser under Windows PowerShell 5.1 to detect
-          # PS7-only syntax that would fail to parse on the mandatory runtime.
-          $files = Get-ChildItem -Path './Desktop', './Engine/LSDR/Core', './Engine/LSDR/Modules' -Recurse -Include '*.ps1','*.psm1' -ErrorAction SilentlyContinue
-          $violations = @()
-          foreach ($f in $files) {
-            $content = Get-Content -LiteralPath $f.FullName -Raw
-            $tokens = $null
-            $errors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseInput($content, [ref]$tokens, [ref]$errors)
-            foreach ($err in $errors) {
-              $violations += "$($f.Name): line $($err.StartLineNumber) - $($err.Message)"
-            }
-          }
-          if ($violations.Count -gt 0) {
-            $violations | Format-Table -AutoSize
-            throw "PowerShell parser errors found in $($violations.Count) location(s)."
-          }
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
+          $cfg = New-PesterConfiguration
+          $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety')
+          $cfg.Run.Exit = $true
+          $cfg.Output.Verbosity = 'Normal'
+          Invoke-Pester -Configuration $cfg

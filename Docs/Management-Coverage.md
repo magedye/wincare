@@ -1,6 +1,8 @@
 # WinCare management candidate coverage
 
-WinCare 4.2.0-rc.4 extends the published 4.1.0-rc.4 shell. The independently executable LSDR 0.2.0-rc.7 engine supplies diagnostics, remediation and hash-chained audit. Operational claims apply to the tested Windows 11 workstation and target types. The [investigation coverage matrix](Unified-UI-Coverage.md) remains the published baseline.
+> **WinCare v2 consolidation note**: WinCare `2.0.0-rc.2` carries forward the governed management scope and safeguards documented below with the internal LSDR engine (`Engine/LSDR/`). Historical baseline references (`4.2.0-rc.4`, `4.1.0-rc.4`, `LSDR 0.2.0-rc.7`) are preserved below as historical qualification lineage.
+
+Historical baseline: WinCare 4.2.0-rc.4 extends the published 4.1.0-rc.4 shell. The independently executable LSDR 0.2.0-rc.7 engine supplies diagnostics, remediation and hash-chained audit. Operational claims apply to the tested Windows 11 workstation and target types. The [investigation coverage matrix](Unified-UI-Coverage.md) remains the published baseline.
 
 | Capability | Candidate readiness | Scope and remaining qualification |
 | --- | --- | --- |

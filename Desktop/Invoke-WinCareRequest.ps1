@@ -171,7 +171,7 @@ try {
         $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
         $hist=Invoke-WinCareHistoryOperation -Proof $engineProof -Operation 'List' -Options @{ Limit = 15 }
         $rows=@(
-            [pscustomobject]@{Kind='Engine';Name="LSDR $($engineProof.Release) ($($engineProof.Profile))";Source='WinCare';State=$engineProof.HashStatus;Detail="Verified commit $($engineProof.SourceCommit.Substring(0,8)) | AllSignedReady=$($engineProof.AllSignedReady)";Evidence=$engineProof}
+            [pscustomobject]@{Kind='Engine';Name="LSDR $($engineProof.Release) ($($engineProof.Profile))";Source='WinCare';State=$engineProof.HashStatus;Detail="Verified commit $($engineProof.SourceCommit.Substring(0,8)) | Mode=$($engineProof.ExecutionMode) | AllSignedReady=$($engineProof.AllSignedReady)";Evidence=$engineProof}
             [pscustomobject]@{Kind='Preferences';Name="Theme: $($prefs.appearance.theme) | Density: $($prefs.appearance.density)";Source='Settings';State='Active';Detail="Auto-save history: $($prefs.dataStorage.autoSaveHistory) | Pinned favorites: $(@($prefs.favorites.pinnedFeatures).Count)";Evidence=$prefs}
         ) + @($hist.records)
         $status='Completed'
@@ -284,13 +284,13 @@ try {
 } catch {
     $rawMsg = [string]$_.Exception.Message
     $errCode = 'WinCareRequestError'
-    if ($rawMsg -match '^Pinned LSDR|^LSDR package') { $errCode = 'EngineVerificationError' }
+    if ($rawMsg -match '^Pinned LSDR|^LSDR package|^Development engine is not prepared') { $errCode = 'EngineVerificationError' }
     elseif ($rawMsg -match '^Unexpected LSDR') { $errCode = 'EngineContractError' }
     elseif ($rawMsg -match '^Another WinCare action') { $errCode = 'ActionLockContention' }
     elseif ($rawMsg -match '^Incompatible historical') { $errCode = 'IncompatibleComparison' }
     elseif ($rawMsg -match '^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private|^An absolute local path|^Reparse points') { $errCode = 'ValidationError' }
 
-    $detail=if ($rawMsg -match '^Pinned LSDR|^LSDR package|^Unexpected LSDR|^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private|^Another WinCare action|^Incompatible historical|^An absolute local path|^Reparse points') { $rawMsg }
+    $detail=if ($rawMsg -match '^Pinned LSDR|^LSDR package|^Development engine is not prepared|^Unexpected LSDR|^This feature|^Unknown feature|^Provide the required|^Select |^Credential and private|^Another WinCare action|^Incompatible historical|^An absolute local path|^Reparse points') { $rawMsg }
     else { "The request could not be completed ($errCode). Check the selected input and engine installation." }
     [pscustomobject]@{version=$catalog.Version;feature=$Feature;status='Unavailable';elapsedMs=$timer.ElapsedMilliseconds;result=$null;message=$detail;errorCode=$errCode}
 }

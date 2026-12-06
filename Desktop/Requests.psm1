@@ -1,10 +1,12 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking
 
 function Get-WinCareCatalog {
     [CmdletBinding()]
     param()
     $catalog=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Features.psd1') -ErrorAction Stop
+    $catalog['Version'] = Get-WinCareProductVersion
     if ($catalog.Version -notmatch '^\d+\.\d+\.\d+(?:-rc\.\d+)?$' -or $catalog.Items.Count -eq 0) { throw 'Invalid WinCare catalog.' }
     $identified=@{}
     foreach ($item in $catalog.Items) {

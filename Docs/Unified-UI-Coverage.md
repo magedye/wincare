@@ -1,6 +1,8 @@
 # WinCare unified desktop coverage
 
-Current release candidate WinCare `4.3.0-rc.1` pins LSDR `0.3.0-rc.1` (`e12643acc83241621b3637502be89194c2821572`). Prior published baseline WinCare `4.2.0-rc.4` (`8e34e33a65b7cced706643eeeaac47ba73a1c3d9`) pinned LSDR `0.2.0-rc.7` (`adfa5c0f7b7440511748f79eca62dc98f19c9765`).
+> **WinCare v2 consolidation note**: WinCare `2.0.0-rc.2` consolidates the capabilities documented below with the internal LSDR engine under `Engine/LSDR/` in `magedye/wincare`. Historical baseline references (`4.3.0-rc.1`, `4.2.0-rc.4`, `4.1.0-rc.4`) are preserved below as historical lineage records.
+
+Historical pre-consolidation baseline: WinCare `4.3.0-rc.1` pinned LSDR `0.3.0-rc.1` (`e12643acc83241621b3637502be89194c2821572`). Prior published baseline WinCare `4.2.0-rc.4` (`8e34e33a65b7cced706643eeeaac47ba73a1c3d9`) pinned LSDR `0.2.0-rc.7` (`adfa5c0f7b7440511748f79eca62dc98f19c9765`).
 
 ## New in 4.3.0-rc.1
 

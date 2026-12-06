@@ -38,7 +38,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'Each module has a valid module.json manifest' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $manifestPath | Should -Exist -Because "$($mod.Dir) must have module.json"
 
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -53,7 +53,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'Each manifest declares supported platforms' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
             $json.supportedPlatforms | Should -Not -BeNullOrEmpty
@@ -64,7 +64,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'Each manifest declares timeout' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
             $json.timeoutSeconds | Should -BeGreaterThan 0
@@ -74,7 +74,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'Each manifest declares data sensitivity' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
             $json.dataSensitivity | Should -BeIn @('Low', 'Moderate', 'Sensitive')
@@ -83,7 +83,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'No diagnostic module requires admin by default' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
             $json.requiresAdmin | Should -BeFalse -Because "$($mod.Id) should degrade gracefully without admin"
@@ -92,7 +92,7 @@ Describe 'Diagnostic Module Manifests' {
 
     It 'No diagnostic module requires internet' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
             $json = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
             $json.requiresInternet | Should -BeFalse -Because "$($mod.Id) must be local-first"
@@ -103,14 +103,14 @@ Describe 'Diagnostic Module Manifests' {
 Describe 'Diagnostic Module Scripts' {
     It 'Each module has an Invoke.ps1 entry point' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $scriptPath | Should -Exist -Because "$($mod.Dir) must have Invoke.ps1"
         }
     }
 
     It 'Each Invoke.ps1 requires PowerShell 5.1' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Match '#requires -Version 5\.1'
@@ -119,7 +119,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'Each Invoke.ps1 uses Set-StrictMode' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Match 'Set-StrictMode -Version Latest'
@@ -128,7 +128,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'Each Invoke.ps1 has InputPath and OutputPath parameters' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Match '\$InputPath'
@@ -138,7 +138,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'Each Invoke.ps1 writes JSON output' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Match 'ConvertTo-Json'
@@ -148,7 +148,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'Each Invoke.ps1 exits with code 0' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Match 'exit 0'
@@ -157,7 +157,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'Each Invoke.ps1 produces contract-compliant output structure' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             # Required contract fields
@@ -180,7 +180,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'No Invoke.ps1 uses Write-Host for data output' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Not -Match 'Write-Host' -Because "Modules must not use Write-Host as data interface"
@@ -199,7 +199,7 @@ Describe 'Diagnostic Module Scripts' {
         )
 
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             foreach ($cmd in $prohibited) {
@@ -210,7 +210,7 @@ Describe 'Diagnostic Module Scripts' {
 
     It 'No Invoke.ps1 references Legacy directory' {
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             $content | Should -Not -Match 'Legacy[/\\]' -Because "Production modules must not reference Legacy"
@@ -232,7 +232,7 @@ Describe 'Diagnostic Module Scripts' {
         )
 
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
 
             foreach ($cmd in $stateChanging) {
@@ -257,7 +257,7 @@ Describe 'Diagnostic Module Isolation' {
 
     It 'Module manifests are discoverable without executing code' {
         foreach ($mod in $expectedModules) {
-            $manifestPath = Join-Path $diagRoot $mod.Dir 'module.json'
+            $manifestPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'module.json'
 
             # Manifest must be valid JSON parseable without executing PowerShell
             $rawJson = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
@@ -388,7 +388,7 @@ Describe 'Diagnostic Accuracy Hardening (regression guards)' {
         # this was found and fixed. The safe form is the indexer:
         # `$null -ne $inputData.parameters.PSObject.Properties['x']`.
         foreach ($mod in $expectedModules) {
-            $scriptPath = Join-Path $diagRoot $mod.Dir 'Invoke.ps1'
+            $scriptPath = Join-Path (Join-Path $diagRoot $mod.Dir) 'Invoke.ps1'
             $content = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
             $content | Should -Not -Match 'parameters\.PSObject\.Properties\.Name\s+-contains' -Because "$($mod.Id) must use the indexer form, not .Name -contains, to check for a parameter's presence"
             $content | Should -Not -Match 'moduleParams\.PSObject\.Properties\.Name\s+-contains' -Because "$($mod.Id) must use the indexer form, not .Name -contains, to check for a parameter's presence"

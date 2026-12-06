@@ -1,4 +1,6 @@
-# WinCare local integration candidate
+# Historical pre-consolidation plan (preserved record)
+
+> Note: Historical WinCare 4.x pre-consolidation integration plan preserved for lineage only. Active WinCare v2 architecture and governance are defined in root `AGENTS.md`.
 
 WinCare owns presentation, navigation and the app catalog. The qualified LSDR RC4 distribution supplies public Inspector queries, evidence, reports, comparison and standalone remediation. Keep the original owner checkout and standalone LSDR artifact intact. The candidate build will select only its read-only surface. Legacy registry, app removal, cleanup, hibernation and vault operations remain in their existing source custody.
 

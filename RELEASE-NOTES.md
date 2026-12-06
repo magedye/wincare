@@ -1,4 +1,17 @@
-# WinCare 4.3.0-rc.1
+# WinCare 2.0.0-rc.2
+
+WinCare `2.0.0-rc.2` completes the architectural consolidation of WinCare and its internal LSDR diagnostics engine (`Engine/LSDR/`) into one independently buildable Windows PowerShell 5.1 product repository (`magedye/wincare`).
+
+- **Unified Internal Engine Integration**: Eliminated external LSDR ZIP pin dependencies in `Desktop/Engine.psm1`. Packaged builds cryptographically bind their exact build-time engine manifest and verifier SHA-256 hashes (`ExecutionMode = 'Packaged'`), while clean source checkouts use an explicit verified preparation step (`.\Tools\Build-WinCare.ps1 -PrepareDev`, `ExecutionMode = 'SourceDevelopment'`). Both modes enforce fail-closed integrity and tamper verification.
+- **Single Authoritative Build & Verification Tooling**: Consolidated product packaging into `Tools/Build-WinCare.ps1` (Standard default, optional Signed profile without generating/installing certificates), added source-to-binary IL/P/Invoke provenance verification for `Lsdr.Sqlite.dll` (`Engine/LSDR/Tools/Build-SqliteAdapter.ps1 -Verify`), and added `Tools/Invoke-WinCareStaticAnalysis.ps1` and `Tools/Test-WinCarePackage.ps1`.
+- **Single Version Authority & Bug Fixes**: Derived runtime and package product version exclusively from root `VERSION`; fixed `Desktop/Providers.psm1` (`Configuration/` path resolution for `management`); repaired Windows PowerShell 5.1 compatibility in LSDR tests and `Tests/WinCare.Integration.Tests.ps1`.
+- **Mandatory Windows PowerShell 5.1 CI Qualification**: Updated `.github/workflows/ci.yml` to run static analysis, SQLite provenance checks, Pester 5.x suites under Windows PowerShell 5.1, clean-clone Standard package builds, extracted-package smoke tests, and STA WPF desktop qualification.
+
+---
+
+# Historical Release Notes (Pre-Consolidation Lineage)
+
+## WinCare 4.3.0-rc.1
 
 WinCare `4.3.0-rc.1` pins and verifies LSDR `0.3.0-rc.1` (`e12643acc83241621b3637502be89194c2821572`) and introduces integrated reliability, performance, UX, Settings Center, Favorites, and shared local SQLite historical persistence improvements.
 

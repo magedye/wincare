@@ -308,8 +308,8 @@ function Get-WinCareManagementCatalog {
     [CmdletBinding()]
     param()
     $base=Split-Path $PSScriptRoot -Parent
-    $features=Get-Content -LiteralPath (Join-Path $base 'Config/Features.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    $apps=Get-Content -LiteralPath (Join-Path $base 'Config/Apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $features=Get-Content -LiteralPath (Join-Path $base 'Configuration/Features.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $apps=Get-Content -LiteralPath (Join-Path $base 'Configuration/Apps.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $rows=@(
         [pscustomobject]@{Kind='LSDR repair';Name='Governed remediation';Source='LSDR';State='Information only';Detail='Live remediation requires separate operational qualification.'}
         [pscustomobject]@{Kind='LSDR repair';Name='Windows Update download cache and rollback';Source='LSDR';State='Restricted';Detail='Disabled pending isolated qualification.'}

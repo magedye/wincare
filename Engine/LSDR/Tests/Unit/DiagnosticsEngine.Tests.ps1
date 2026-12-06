@@ -208,7 +208,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'PROC.HighCpu'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Process heavy'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
             )
             $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
-            ($result | Where-Object { $_.ruleId -eq 'C001' }).Count | Should -Be 1
+            ($result | Where-Object { $_.ruleId -eq 'C001' } | Measure-Object).Count | Should -Be 1
         }
 
         It 'Does NOT raise C001 when the only ProcessService finding is unrelated to CPU (target-aware)' {
@@ -231,7 +231,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'Memory'; ruleId = 'MEM.Pressure.High'; moduleId = 'LSDR.DIAG.MemoryPressure'; title = 'Mem high'; summary = 's'; severity = 'High'; targetKey = 'Host' }
                 [PSCustomObject]@{ status = 'Finding'; category = 'Memory'; ruleId = 'MEM.ProcessDominant'; moduleId = 'LSDR.DIAG.MemoryPressure'; title = 'Process dominant'; summary = 's'; severity = 'Medium'; targetKey = 'proc:1' }
             )
-            (Invoke-LsdrCorrelation -Findings $related -Metrics @() | Where-Object { $_.ruleId -eq 'C003' }).Count | Should -Be 1
+            @(Invoke-LsdrCorrelation -Findings $related -Metrics @() | Where-Object { $_.ruleId -eq 'C003' }).Count | Should -Be 1
         }
 
         It 'Raises C004 only against disk latency, not disk capacity (target-aware)' {
@@ -245,7 +245,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'Memory'; ruleId = 'MEM.Pressure.High'; moduleId = 'LSDR.DIAG.MemoryPressure'; title = 'Mem high'; summary = 's'; severity = 'High'; targetKey = 'Host' }
                 [PSCustomObject]@{ status = 'Finding'; category = 'Disk'; ruleId = 'DISK.Latency.High'; moduleId = 'LSDR.DIAG.DiskHealth'; title = 'High latency'; summary = 's'; severity = 'High'; targetKey = 'Host' }
             )
-            (Invoke-LsdrCorrelation -Findings $latency -Metrics @() | Where-Object { $_.ruleId -eq 'C004' }).Count | Should -Be 1
+            @(Invoke-LsdrCorrelation -Findings $latency -Metrics @() | Where-Object { $_.ruleId -eq 'C004' }).Count | Should -Be 1
         }
 
         It 'Raises C009 for stopped/crash-looping services but not for an unrelated CPU-hog process finding' {
@@ -259,7 +259,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'Update'; ruleId = 'UPD.FailureCluster'; moduleId = 'LSDR.DIAG.WindowsUpdate'; title = 'Update fail'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
                 [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'SVC.AutoStopped'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Stopped'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
             )
-            (Invoke-LsdrCorrelation -Findings $serviceFailure -Metrics @() | Where-Object { $_.ruleId -eq 'C009' }).Count | Should -Be 1
+            @(Invoke-LsdrCorrelation -Findings $serviceFailure -Metrics @() | Where-Object { $_.ruleId -eq 'C009' }).Count | Should -Be 1
         }
 
         It 'Raises C006 only when network findings span at least two distinct layers' {
@@ -273,7 +273,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'Network'; ruleId = 'NET.Gateway.Missing'; moduleId = 'LSDR.DIAG.NetworkDns'; title = 'No gateway'; summary = 's'; severity = 'Medium'; targetKey = 'nic1' }
                 [PSCustomObject]@{ status = 'Finding'; category = 'Network'; ruleId = 'NET.DNS.Missing'; moduleId = 'LSDR.DIAG.NetworkDns'; title = 'No DNS'; summary = 's'; severity = 'Medium'; targetKey = 'nic1' }
             )
-            (Invoke-LsdrCorrelation -Findings $twoLayers -Metrics @() | Where-Object { $_.ruleId -eq 'C006' }).Count | Should -Be 1
+            @(Invoke-LsdrCorrelation -Findings $twoLayers -Metrics @() | Where-Object { $_.ruleId -eq 'C006' }).Count | Should -Be 1
         }
 
         It 'Never produces a Confirmed-confidence finding from a single threshold' {
@@ -305,7 +305,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'CPU'; ruleId = 'CPU.Total.High'; moduleId = 'LSDR.DIAG.CpuKernel'; title = 'CPU high'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
             )
             $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
-            ($result | Where-Object { $_.ruleId -eq 'C007' }).Count | Should -Be 1
+            @($result | Where-Object { $_.ruleId -eq 'C007' }).Count | Should -Be 1
         }
 
         It 'Fails open (treats as recent) when a finding has no resolvable timestamp' {
@@ -314,7 +314,7 @@ Describe 'DiagnosticsEngine Correlation Rules' {
                 [PSCustomObject]@{ status = 'Finding'; category = 'Driver'; ruleId = 'DRV.ProblemDevice'; moduleId = 'LSDR.DIAG.DriverPnp'; title = 'Bad device'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
             )
             $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
-            ($result | Where-Object { $_.ruleId -eq 'C008' }).Count | Should -Be 1
+            @($result | Where-Object { $_.ruleId -eq 'C008' }).Count | Should -Be 1
         }
     }
 

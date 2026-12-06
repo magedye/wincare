@@ -64,7 +64,7 @@ body:
     id: error_logs
     attributes:
       label: Error output
-      description: "Include any relevant logs or error messages. Logs can be found in `%temp%/Win11Debloat` or the root folder of the script. Please keep in mind that logs may contain personal information such as usernames and the name of your PC, so review them before submitting."
+      description: "Include any relevant logs or error messages (avoid sharing sensitive local paths, usernames, or machine identifiers; use ShareSafe exports when possible)."
       placeholder: Include any relevant logs or error messages.
     validations:
       required: false

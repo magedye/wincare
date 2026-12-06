@@ -11,8 +11,8 @@ $env:LOCALAPPDATA=$sandbox
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'Use Windows PowerShell 5.1 in STA.'
 }
-if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
 Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
+if (-not $EngineRoot) { $EngineRoot=Get-WinCareDefaultEngineRoot }
 $fixture=Resolve-WinCareLocalPath -Path $FixtureRoot -Directory
 if (@(Get-ChildItem -LiteralPath $fixture -Force).Count) { throw 'Use an empty directory dedicated to this test.' }
 $project=Join-Path $fixture 'pytest-project'

@@ -12,7 +12,10 @@ $sandbox=Join-Path ([IO.Path]::GetTempPath()) ('wincare-unified-'+[Guid]::NewGui
 $null=New-Item -ItemType Directory -Path (Join-Path $sandbox 'LSDR/History'),(Join-Path $sandbox 'WinCare') -Force
 $env:LOCALAPPDATA=$sandbox
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Use Windows PowerShell 5.1 in STA.' }
-if (-not $EngineRoot) { $EngineRoot=Join-Path $AppRoot 'Engine/LSDR' }
+if (-not $EngineRoot) {
+    Import-Module (Join-Path $AppRoot 'Desktop/Engine.psm1') -DisableNameChecking
+    $EngineRoot=Get-WinCareDefaultEngineRoot
+}
 $fixture=(Resolve-Path -LiteralPath $FixtureRoot).ProviderPath
 $project=Join-Path $fixture 'sample-project'
 $exports=Join-Path $fixture 'exports'

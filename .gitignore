@@ -18,8 +18,9 @@ LastUsedSettings.json
 %LOCALAPPDATA%\LSDR\
 %LOCALAPPDATA%\WinCare\
 
-# Generated release artifacts
+# Generated release artifacts and local dev engine preparation
 /dist/
+/.wincare-dev/
 
 # Authoritative specifications are committed as ZIP archives.
 # These folders are local scratch extractions and must not be committed.

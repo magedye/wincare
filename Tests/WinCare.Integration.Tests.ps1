@@ -1,20 +1,25 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    WinCare Integration Pester Unit & Regression Suite (Gates A, B, C, D, E).
-    Tests WinCare's actual Integration/ modules without mutating owner system state.
+    WinCare Integration Pester Unit, Contract, Security & Regression Suite.
+    Tests WinCare's active Desktop/ modules without mutating owner system state.
+    Runs cleanly from both a prepared source checkout (.wincare-dev) and an
+    extracted packaged distribution (Engine/LSDR).
 #>
 BeforeAll {
-    $wcRoot = Split-Path $PSScriptRoot -Parent
-    $intDir = Join-Path $wcRoot 'Desktop'
-    foreach ($m in @('Engine', 'Requests', 'Settings', 'Theme', 'DesktopLogic', 'History', 'CustodyFile')) {
-        Import-Module (Join-Path $intDir "$m.psm1") -Force -DisableNameChecking
+    $script:wcRoot = Split-Path $PSScriptRoot -Parent
+    $script:desktopDir = Join-Path $script:wcRoot 'Desktop'
+    foreach ($m in @('Engine', 'Requests', 'Settings', 'Theme', 'DesktopLogic', 'History', 'CustodyFile', 'Providers')) {
+        Import-Module (Join-Path $script:desktopDir "$m.psm1") -Force -DisableNameChecking
     }
+    $script:expectedVersion = ([IO.File]::ReadAllText((Join-Path $script:wcRoot 'VERSION'), [Text.Encoding]::UTF8)).Trim()
 }
 
-Describe 'WinCare Versioning & Feature Catalog (Requests.psm1)' {
-    It 'Accepts valid RC and stable GA version identifiers' {
+Describe 'WinCare Versioning & Feature Catalog (VERSION + Requests.psm1)' {
+    It 'Derives authoritative product version from VERSION and exposes the full feature catalog' {
+        Get-WinCareProductVersion | Should -Be $script:expectedVersion
         $cat = Get-WinCareCatalog
+        $cat.Version | Should -Be $script:expectedVersion
         $cat.Version | Should -Match '^\d+\.\d+\.\d+(?:-rc\.\d+)?$'
         $cat.Items.Count | Should -BeGreaterOrEqual 40
         @($cat.Items | Where-Object Id -eq 'dashboard').Count | Should -Be 1
@@ -24,20 +29,41 @@ Describe 'WinCare Versioning & Feature Catalog (Requests.psm1)' {
         @($cat.Items | Where-Object Id -eq 'favorites').Count | Should -Be 1
     }
 
+    It 'Loads management catalog cleanly from Configuration/Features.json and Configuration/Apps.json' {
+        $mgmt = Get-WinCareManagementCatalog
+        $mgmt.records.Count | Should -BeGreaterThan 10
+        $mgmt.coverage[0].Status | Should -Be 'Complete'
+    }
+
     It 'Rejects unknown features cleanly' {
         { Start-WinCareRequest -Feature 'nonexistent-xyz' -EngineRoot 'C:\Windows' } | Should -Throw '*Unknown WinCare feature*'
     }
 }
 
-Describe 'WinCare Engine Pinning & Safe Local Path Validation (Engine.psm1)' {
-    It 'Exposes pinned Standard and Signed hashes for LSDR 0.3.0-rc.2' {
-        $std = Get-WinCareEnginePin -DistributionProfile Standard
-        $sgn = Get-WinCareEnginePin -DistributionProfile Signed
-        $std.Manifest | Should -Be 'PACKAGE-MANIFEST.json'
-        $sgn.Manifest | Should -Be 'SIGNED-MANIFEST.json'
-        $std.ZipSha256 | Should -Match '^[A-F0-9]{64}$'
-        $sgn.ZipSha256 | Should -Match '^[A-F0-9]{64}$'
-        $std.ZipSha256 | Should -Not -Be $sgn.ZipSha256
+Describe 'WinCare Engine Integrity, Mode Binding & Safe Local Path Validation (Engine.psm1)' {
+    It 'Exposes an explicit execution context and valid engine pin metadata' {
+        $ctx = Get-WinCareExecutionContext
+        $ctx.ExecutionMode | Should -BeIn @('SourceDevelopment', 'Packaged')
+        $ctx.ProductVersion | Should -Be $script:expectedVersion
+
+        $pin = Get-WinCareEnginePin
+        $pin.ExecutionMode | Should -Be $ctx.ExecutionMode
+        $pin.Manifest | Should -BeIn @('PACKAGE-MANIFEST.json', 'SIGNED-MANIFEST.json')
+        $pin.ManifestHash | Should -Match '^[A-F0-9]{64}$'
+        $pin.VerifierHash | Should -Match '^[A-F0-9]{64}$'
+        $pin.ZipSha256 | Should -Match '^[A-F0-9]{64}$'
+        $pin.SourceCommit | Should -Match '^[a-f0-9]{40}$'
+    }
+
+    It 'Rejects profile mismatch or unbuilt Signed requests fail-closed' {
+        $ctx = Get-WinCareExecutionContext
+        if ($ctx.ExecutionMode -eq 'SourceDevelopment') {
+            { Get-WinCareEnginePin -DistributionProfile Signed } | Should -Throw '*Signed*'
+        }
+        else {
+            $other = if ($ctx.DistributionProfile -eq 'Standard') { 'Signed' } else { 'Standard' }
+            { Get-WinCareEnginePin -DistributionProfile $other } | Should -Throw '*profile mismatch*'
+        }
     }
 
     It 'Rejects UNC and relative paths in Resolve-WinCareLocalPath' {
@@ -45,22 +71,76 @@ Describe 'WinCare Engine Pinning & Safe Local Path Validation (Engine.psm1)' {
         { Resolve-WinCareLocalPath -Path 'relative\path.txt' } | Should -Throw '*absolute local path*'
     }
 
-    It 'Rejects runtime .json and .psm1 tampering under AllowSessionReuse with unchanged PACKAGE-MANIFEST' {
+    It 'Rejects runtime .json, .psm1, and extra-file tampering under AllowSessionReuse with unchanged manifest' {
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('wc-eng-tamper-' + [guid]::NewGuid().ToString('N'))
         try {
-            $packagedEngine = Join-Path (Split-Path $PSScriptRoot -Parent) 'Engine\LSDR'
-            if (Test-Path -LiteralPath (Join-Path $packagedEngine 'PACKAGE-MANIFEST.json')) {
-                Copy-Item -LiteralPath "$packagedEngine\*" -Destination $tmp -Recurse -Force
-            } else {
-                throw 'Packaged LSDR engine not found under Engine\LSDR\. Cannot proceed without internal engine source.'
+            $activeEngine = Get-WinCareDefaultEngineRoot
+            $pin = Get-WinCareEnginePin
+            if (-not (Test-Path -LiteralPath (Join-Path $activeEngine $pin.Manifest) -PathType Leaf)) {
+                throw "Verified LSDR engine not found at '$activeEngine'. Run .\Tools\Build-WinCare.ps1 -PrepareDev first."
             }
-            $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile Standard -AllowSessionReuse
+            $null = New-Item -ItemType Directory -Path $tmp -Force
+            Get-ChildItem -LiteralPath $activeEngine | Copy-Item -Destination $tmp -Recurse -Force
+
+            $proof = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse
+            $proof.HashStatus | Should -Be 'Passed'
+
+            # 1. Tamper with a runtime JSON manifest
             $cfgFile = Join-Path $tmp 'Modules\Remediations\ClearWindowsUpdateDownloadCache\module.json'
+            $origCfg = [IO.File]::ReadAllBytes($cfgFile)
             [IO.File]::WriteAllText($cfgFile, ([IO.File]::ReadAllText($cfgFile) + "`r`n"))
-            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile Standard -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+            [IO.File]::WriteAllBytes($cfgFile, $origCfg)
+
+            # Re-verify clean state before next tamper vector
+            $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse
+
+            # 2. Tamper with a runtime .psm1 module
+            $psmFile = Join-Path $tmp 'Core\Contracts.psm1'
+            $origPsm = [IO.File]::ReadAllBytes($psmFile)
+            [IO.File]::WriteAllText($psmFile, ([IO.File]::ReadAllText($psmFile) + "`r`n# tampered"))
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+            [IO.File]::WriteAllBytes($psmFile, $origPsm)
+
+            # Re-verify clean state before next tamper vector
+            $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse
+
+            # 3. Drop an unexpected extra script file inside the engine directory
+            $extraFile = Join-Path $tmp 'Core\Injected.ps1'
+            [IO.File]::WriteAllText($extraFile, 'Write-Output "injected"')
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+            Remove-Item -LiteralPath $extraFile -Force
+
+            # Re-verify clean state before delete-and-drop swap vector
+            $null = Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse
+
+            # 4. Delete a non-executable packaged file (LICENSE) and drop an injected script (constant total file count)
+            $licFile = Join-Path $tmp 'LICENSE'
+            $origLic = [IO.File]::ReadAllBytes($licFile)
+            Remove-Item -LiteralPath $licFile -Force
+            [IO.File]::WriteAllText($extraFile, 'Write-Output "swap-injected"')
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile -AllowSessionReuse } | Should -Throw '*integrity or profile verification failed*'
+            Remove-Item -LiteralPath $extraFile -Force
+            [IO.File]::WriteAllBytes($licFile, $origLic)
+
+            # 5. Tamper with the engine manifest itself (must fail pin check)
+            $manifestFile = Join-Path $tmp $pin.Manifest
+            [IO.File]::WriteAllText($manifestFile, ([IO.File]::ReadAllText($manifestFile) + ' '))
+            { Confirm-WinCareEngine -EngineRoot $tmp -DistributionProfile $pin.Profile } | Should -Throw '*Pinned LSDR package metadata does not match*'
         }
         finally {
             Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'Rejects an empty or arbitrary unpinned engine directory fail-closed' {
+        $emptyDir = Join-Path ([IO.Path]::GetTempPath()) ('wc-eng-empty-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $emptyDir -Force
+        try {
+            { Confirm-WinCareEngine -EngineRoot $emptyDir } | Should -Throw '*LSDR package manifest or verifier is missing*'
+        }
+        finally {
+            Remove-Item -LiteralPath $emptyDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }
@@ -195,9 +275,9 @@ Describe 'WinCare Handle-Bound Custody File Check (CustodyFile.psm1)' {
 
 Describe 'WinCare Service Target Validation & Action Lifecycle Safeguards' {
     It 'Rejects Mode:-prefixed service operations and enforces Desktop.psm1 without Mode: prefix' {
-        Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'Integration\ManagementTargets.psm1') -Force -DisableNameChecking
+        Import-Module (Join-Path $script:desktopDir 'ManagementTargets.psm1') -Force -DisableNameChecking
         { Get-WinCareWindowsActionReview -Id 'WinCare.Service.Manage' -Target 'W32Time|Mode:Automatic' } | Should -Throw '*supported service operation*'
-        $desktopSrc = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'Integration\Desktop.psm1'))
+        $desktopSrc = [IO.File]::ReadAllText((Join-Path $script:desktopDir 'Desktop.psm1'))
         $desktopSrc | Should -Not -Match 'Mode:(?:Automatic|Manual|Disabled)'
     }
 }

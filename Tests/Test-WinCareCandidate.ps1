@@ -15,7 +15,7 @@ foreach ($file in $manifest.files) {
     if ((Get-Item -LiteralPath $path).Length -ne $file.sizeBytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) {
         throw ('Package integrity failure: '+$file.path)
     }
-    if ($Profile -eq 'Signed' -and [IO.Path]::GetExtension($path) -in @('.ps1','.psm1','.psd1')) {
+    if ($Profile -eq 'Signed' -and [IO.Path]::GetExtension($path) -in @('.ps1','.psm1','.psd1','.dll')) {
         $signature=Get-AuthenticodeSignature -LiteralPath $path
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $manifest.signerThumbprint) { throw ('Invalid signature: '+$file.path) }
     }

@@ -1,5 +1,4 @@
 ﻿@{
-    Version = '2.0.0-rc.2'
     Items = @(
         @{ Id='dashboard'; Name='Dashboard'; Route='Dashboard'; Input='None'; Seconds=30; Description='Overview of stored health diagnostics, recent historical runs, engine status, and quick navigation.' }
         @{ Id='favorites'; Name='Favorites'; Route='Favorites'; Input='None'; Seconds=20; Description='Quick access to pinned WinCare features and saved view presets without automatically collecting data.' }

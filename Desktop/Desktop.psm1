@@ -12,8 +12,6 @@ Import-Module (Join-Path $PSScriptRoot 'Theme.psm1') -DisableNameChecking -Error
 Import-Module (Join-Path $PSScriptRoot 'DesktopLogic.psm1') -DisableNameChecking -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking -ErrorAction Stop
 
-$script:EngineRelease = '0.3.0-rc.2'
-
 function Test-WinCareIsElevated {
     try {
         $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -446,7 +444,9 @@ function New-WinCareWindow {
     foreach ($ef in @('Html','Json','Csv','Text')) { $null = $script:wcControls.SetExportFormat.Items.Add($ef) }
     foreach ($svm in @('Structured','Compact','Detailed')) { $null = $script:wcControls.SetViewMode.Items.Add($svm) }
 
-    $script:wcControls.Version.Text = "WinCare $($script:wcCatalog.Version) | LSDR $($script:EngineRelease)"
+    $execContext = Get-WinCareExecutionContext
+    $modeLabel = if ($execContext.ExecutionMode -eq 'SourceDevelopment') { ' (Dev)' } else { '' }
+    $script:wcControls.Version.Text = "WinCare $($script:wcCatalog.Version)$modeLabel | LSDR $($execContext.EngineRelease)"
     $script:wcControls.PrivilegeBadge.Text = if ($script:wcIsElevated) { 'Privilege: Administrator' } else { 'Privilege: Standard user' }
 
     $script:wcState = [pscustomobject]@{
