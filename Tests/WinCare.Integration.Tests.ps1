@@ -261,6 +261,70 @@ Describe 'WinCare WPF Design System & Presentation Logic (Theme.psm1 & DesktopLo
         $cards.Count | Should -Be 4
         $cards[3].Value | Should -Be 'Historical'
     }
+
+    It 'Enforces truthful 10-state KPI cards and never claims Full or None detected before collection' {
+        $notScanned = Get-WinCareDashboardSummaryCards -Rows @() -Response $null -FeatureId 'diagnostics'
+        $notScanned[1].Value | Should -Be 'Not scanned'
+        $notScanned[2].Value | Should -Be 'Not scanned'
+        $notScanned[3].Value | Should -Be 'Not scanned'
+
+        $collecting = Get-WinCareDashboardSummaryCards -Rows @() -Response $null -FeatureId 'diagnostics' -IsCollecting
+        $collecting[3].Value | Should -Be 'Collecting'
+
+        foreach ($badStatus in @('Failed','Unavailable','Unsupported','Cancelled','TimedOut')) {
+            $resp = [pscustomobject]@{ status = $badStatus; elapsedMs = 42 }
+            $c = Get-WinCareDashboardSummaryCards -Rows @() -Response $resp -FeatureId 'readiness'
+            $c[1].Value | Should -Be 'Unavailable'
+            $c[2].Value | Should -Be 'Unavailable'
+            $expectedLabel = if ($badStatus -eq 'TimedOut') { 'Timed out' } else { $badStatus }
+            $c[3].Value | Should -Be $expectedLabel
+        }
+
+        $emptyOk = Get-WinCareDashboardSummaryCards -Rows @() -Response ([pscustomobject]@{ status = 'Completed'; elapsedMs = 15 }) -FeatureId 'system'
+        $emptyOk[1].Value | Should -Be 'No records'
+        $emptyOk[2].Value | Should -Not -Be 'Full'
+    }
+
+    It 'Extracts real-evidence visual metrics only when measurements exist and maps findings to investigation views' {
+        @(Get-WinCareOverviewMetrics -FeatureId 'system' -Rows @()).Count | Should -Be 0
+
+        $sysRows = @(
+            [pscustomobject]@{ Kind = 'System'; Name = 'Windows 11'; Raw = [pscustomobject]@{ TotalMemoryKiB = 16777216; FreeMemoryKiB = 4194304 } }
+            [pscustomobject]@{ Kind = 'Volume'; Name = 'C:'; Raw = [pscustomobject]@{ Bytes = 500000000000; FreeBytes = 100000000000 } }
+        )
+        $meters = @(Get-WinCareOverviewMetrics -FeatureId 'system' -Rows $sysRows)
+        $meters.Count | Should -Be 2
+        $meters[0].Percent | Should -Be 75
+        $meters[1].Percent | Should -Be 80
+
+        $findingRow = [pscustomobject]@{
+            Kind = 'Finding'; Name = 'High CPU'; Source = 'LSDR'; State = 'High'; Detail = 'CPU saturated'
+            Raw = [pscustomobject]@{ ruleId = 'CPU.Total.High'; category = 'CPU'; confidence = 'Suspected'; possibleCauses = @('Runaway process'); recommendation = 'Inspect top processes' }
+        }
+        $target = Get-WinCareFindingInvestigationTarget -Row $findingRow
+        $target.FeatureId | Should -Be 'resources'
+
+        $evText = Format-WinCareStructuredEvidence -Row $findingRow -TimeFormat UTC
+        $evText | Should -Match 'Possible Causes \(Hypotheses\)'
+        $evText | Should -Match 'Recommended Direction'
+
+        $svcBanner = Get-WinCareFeatureGuidanceBanner -FeatureId 'windows-services' -IsElevated $false
+        $svcBanner.Kind | Should -Be 'Warn'
+
+        $filtered = @(Filter-WinCareRows -Rows $sysRows -Kind 'Volume' -Query 'C:' -MaxRows 50)
+        $filtered.Count | Should -Be 1
+        $filtered[0].Name | Should -Be 'C:'
+
+        # StrictMode safety: missing properties & non-string fields must never throw
+        $sparseRows = @(
+            [pscustomobject]@{ Kind = 'Metric'; Name = 12345 }
+        )
+        @(Filter-WinCareRows -Rows $sparseRows -Kind 'All kinds' -Query '123' -MaxRows 50).Count | Should -Be 1
+
+        # Failed scan must never emit a green Ok findings breakdown meter
+        $failedResp = [pscustomobject]@{ status = 'Failed'; elapsedMs = 20 }
+        @(Get-WinCareOverviewMetrics -FeatureId 'diagnostics' -Rows $sysRows -Response $failedResp).Count | Should -Be 0
+    }
 }
 
 Describe 'WinCare Handle-Bound Custody File Check (CustodyFile.psm1)' {

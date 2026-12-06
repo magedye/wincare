@@ -229,12 +229,24 @@ function Get-WinCareSystem {
             if ($provider -eq 'Win32_LogicalDisk') {$arguments.Filter='DriveType=3'}
             foreach ($item in Get-CimInstance @arguments) {
                 if ($provider -eq 'Win32_OperatingSystem') {
+                    $memNote = if ($null -ne $item.TotalVisibleMemorySize -and [double]$item.TotalVisibleMemorySize -gt 0 -and $null -ne $item.FreePhysicalMemory) {
+                        $totalGib = [math]::Round(([double]$item.TotalVisibleMemorySize / 1048576.0), 1)
+                        $freeGib = [math]::Round(([double]$item.FreePhysicalMemory / 1048576.0), 1)
+                        $usedPct = [math]::Round((([double]$item.TotalVisibleMemorySize - [double]$item.FreePhysicalMemory) / [double]$item.TotalVisibleMemorySize) * 100.0, 1)
+                        " | RAM: $freeGib GiB free of $totalGib GiB ($usedPct% used)"
+                    } else { '' }
                     $rows.Add([pscustomobject]@{
-                        Kind='System';Name=$item.Caption;Source=$provider;State='Observed';Detail=('Build ' + $item.BuildNumber)
+                        Kind='System';Name=$item.Caption;Source=$provider;State='Observed';Detail=('Build ' + $item.BuildNumber + $memNote)
                         BootUtc=([datetime]$item.LastBootUpTime).ToUniversalTime().ToString('o');TotalMemoryKiB=$item.TotalVisibleMemorySize;FreeMemoryKiB=$item.FreePhysicalMemory
                     })
                 } else {
-                    $rows.Add([pscustomobject]@{Kind='Volume';Name=$item.DeviceID;Source=$provider;State='Observed';Detail="$($item.FreeSpace) bytes free of $($item.Size)";Bytes=$item.Size;FreeBytes=$item.FreeSpace})
+                    $volDetail = if ($null -ne $item.Size -and [double]$item.Size -gt 0 -and $null -ne $item.FreeSpace) {
+                        $freeG = [math]::Round(([double]$item.FreeSpace / 1GB), 1)
+                        $totG = [math]::Round(([double]$item.Size / 1GB), 1)
+                        $usedP = [math]::Round((([double]$item.Size - [double]$item.FreeSpace) / [double]$item.Size) * 100.0, 1)
+                        "$freeG GiB free of $totG GiB ($usedP% used)"
+                    } else { 'Capacity unavailable' }
+                    $rows.Add([pscustomobject]@{Kind='Volume';Name=$item.DeviceID;Source=$provider;State='Observed';Detail=$volDetail;Bytes=$item.Size;FreeBytes=$item.FreeSpace})
                 }
             }
         } catch { $failed=$true }

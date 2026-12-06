@@ -15,7 +15,8 @@ Import-Module (Join-Path $PSScriptRoot 'Engine.psm1') -DisableNameChecking -Erro
 function Test-WinCareIsElevated {
     try {
         $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-        return ([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        try { return ([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+        finally { $id.Dispose() }
     }
     catch { return $false }
 }
@@ -40,7 +41,7 @@ function New-WinCareWindow {
       <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardBorder}"/>
       <Setter Property="BorderThickness" Value="0,0,1,1"/>
-      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="Padding" Value="9,6"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
@@ -48,6 +49,17 @@ function New-WinCareWindow {
       <Setter Property="Background" Value="{DynamicResource Brush.SurfaceBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
       <Style.Triggers>
+        <DataTrigger Binding="{Binding SeverityLevel}" Value="Error">
+          <Setter Property="Background" Value="{DynamicResource Brush.StatusErrBg}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Brush.StatusErrFg}"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding SeverityLevel}" Value="Warning">
+          <Setter Property="Background" Value="{DynamicResource Brush.StatusWarnBg}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Brush.StatusWarnFg}"/>
+        </DataTrigger>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Brush.GridHoverBg}"/>
+        </Trigger>
         <Trigger Property="IsSelected" Value="True">
           <Setter Property="Background" Value="{DynamicResource Brush.SelectionBg}"/>
           <Setter Property="Foreground" Value="{DynamicResource Brush.SelectionFg}"/>
@@ -55,7 +67,7 @@ function New-WinCareWindow {
       </Style.Triggers>
     </Style>
     <Style TargetType="{x:Type DataGridCell}">
-      <Setter Property="Padding" Value="6,3"/>
+      <Setter Property="Padding" Value="7,3"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Style.Triggers>
         <Trigger Property="IsSelected" Value="True">
@@ -68,18 +80,124 @@ function New-WinCareWindow {
       <Setter Property="Background" Value="{DynamicResource Brush.InputBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.InputBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CaretBrush" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusBorder}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type CheckBox}">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+    </Style>
+    <Style TargetType="{x:Type Expander}">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+    </Style>
+    <Style TargetType="{x:Type ComboBoxItem}">
+      <Setter Property="Background" Value="{DynamicResource Brush.PopupBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+            <Border x:Name="ItemBd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.PopupHoverBg}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.SelectionBg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Brush.SelectionFg}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="{x:Type ComboBox}">
+      <Setter Property="Background" Value="{DynamicResource Brush.InputBg}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.InputBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="7,3,24,3"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ComboBox}">
+            <Grid>
+              <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border x:Name="Bd" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}" BorderThickness="1" CornerRadius="4">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="22"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="1" Text="&#x25BE;" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11"/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.FocusBorder}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+              <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                <Border Background="{DynamicResource Brush.PopupBg}" BorderBrush="{DynamicResource Brush.PopupBorder}" BorderThickness="1" CornerRadius="4"
+                        MinWidth="{TemplateBinding ActualWidth}" MaxHeight="260" Margin="0,2,0,0">
+                  <ScrollViewer SnapsToDevicePixels="True" VerticalScrollBarVisibility="Auto">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.52"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="{x:Type Button}">
       <Setter Property="Background" Value="{DynamicResource Brush.BtnViewBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource Brush.BtnViewFg}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.CardBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Style.Triggers>
-        <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Opacity" Value="0.52"/>
-        </Trigger>
-      </Style.Triggers>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="BtnBd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="BtnBd" Property="Opacity" Value="0.90"/>
+                <Setter TargetName="BtnBd" Property="BorderBrush" Value="{DynamicResource Brush.FocusBorder}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="BtnBd" Property="Opacity" Value="0.80"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="BtnBd" Property="Opacity" Value="0.46"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
   </Window.Resources>
   <Grid>
@@ -97,8 +215,11 @@ function New-WinCareWindow {
             <Button x:Name="ThemeQuickToggle" DockPanel.Dock="Right" Content="Theme" Padding="8,2" FontSize="11" ToolTip="Cycle Light / Dark / System theme"/>
             <TextBlock Text="WinCare" Foreground="White" FontSize="24" FontWeight="SemiBold"/>
           </DockPanel>
-          <TextBlock x:Name="SubtitleText" Text="Windows investigation &amp; management" Foreground="#B8D0E8" FontSize="11" Margin="0,1,0,8"/>
-          <TextBox x:Name="NavSearch" Height="27" Padding="6,3" VerticalContentAlignment="Center" AutomationProperties.Name="Search navigation features" ToolTip="Filter navigation features"/>
+          <TextBlock x:Name="SubtitleText" Text="Windows diagnostics &amp; governed management" Foreground="{DynamicResource Brush.SidebarMutedText}" FontSize="11" Margin="0,1,0,8"/>
+          <DockPanel>
+            <Button x:Name="ClearNavSearch" DockPanel.Dock="Right" Content="&#x2715;" Width="26" Height="27" Padding="0" Margin="4,0,0,0" Visibility="Collapsed" ToolTip="Clear feature filter"/>
+            <TextBox x:Name="NavSearch" Height="27" Padding="6,3" VerticalContentAlignment="Center" AutomationProperties.Name="Search navigation features" ToolTip="Search features by name, category, or purpose"/>
+          </DockPanel>
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -109,6 +230,32 @@ function New-WinCareWindow {
         <ListBox x:Name="Navigation" DisplayMemberPath="DisplayTitle" AutomationProperties.Name="Features"
                  Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Brush.SidebarText}"
                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="{x:Type ListBoxItem}">
+              <Setter Property="Padding" Value="8,5"/>
+              <Setter Property="Margin" Value="0,1"/>
+              <Setter Property="Foreground" Value="{DynamicResource Brush.SidebarText}"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                    <Border x:Name="NavItemBd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                      <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="NavItemBd" Property="Background" Value="{DynamicResource Brush.SidebarHoverBg}"/>
+                      </Trigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="NavItemBd" Property="Background" Value="{DynamicResource Brush.SidebarSelectedBg}"/>
+                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </ListBox.ItemContainerStyle>
           <ListBox.GroupStyle>
             <GroupStyle>
               <GroupStyle.ContainerStyle>
@@ -159,45 +306,80 @@ function New-WinCareWindow {
         </DockPanel>
         <TextBlock x:Name="Description" Margin="0,3,0,8" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
 
-        <Border x:Name="PrivilegeBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerWarnBg}" CornerRadius="4" Padding="10,6" Margin="0,0,0,6">
+        <Border x:Name="PrivilegeBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerWarnBg}" BorderBrush="{DynamicResource Brush.BannerWarnBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
           <TextBlock x:Name="PrivilegeBannerText" Foreground="{DynamicResource Brush.BannerWarnFg}" TextWrapping="Wrap" FontSize="12"/>
         </Border>
-        <Border x:Name="HistoricalBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" CornerRadius="4" Padding="10,6" Margin="0,0,0,6">
+        <Border x:Name="HistoricalBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.BannerInfoBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
           <TextBlock x:Name="HistoricalBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12"/>
         </Border>
       </StackPanel>
 
-      <!-- 4 KPI Summary Cards -->
-      <UniformGrid x:Name="CardsPanel" Grid.Row="1" Columns="4" Margin="0,0,0,8">
-        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
+      <!-- 4 Truthful State-Aware KPI Summary Cards + Guided Dashboard Strip + Real-Evidence Meters -->
+      <StackPanel Grid.Row="1">
+        <UniformGrid x:Name="CardsPanel" Columns="4" Margin="0,0,0,8">
+          <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Margin="0,0,6,0">
+            <StackPanel>
+              <Border x:Name="Card0Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
+              <StackPanel Margin="10,6,10,7">
+                <TextBlock x:Name="Card0Label" Text="Records" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card0Value" Text="--" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card0Sub" Text="Not scanned yet" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Margin="0,0,6,0">
+            <StackPanel>
+              <Border x:Name="Card1Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
+              <StackPanel Margin="10,6,10,7">
+                <TextBlock x:Name="Card1Label" Text="Findings / Alerts" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card1Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card1Sub" Text="Collect evidence first" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Margin="0,0,6,0">
+            <StackPanel>
+              <Border x:Name="Card2Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
+              <StackPanel Margin="10,6,10,7">
+                <TextBlock x:Name="Card2Label" Text="Coverage" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card2Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card2Sub" Text="No sources queried" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6">
+            <StackPanel>
+              <Border x:Name="Card3Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
+              <StackPanel Margin="10,6,10,7">
+                <TextBlock x:Name="Card3Label" Text="Observation State" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card3Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card3Sub" Text="Select Collect to begin" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <!-- Guided Dashboard Workflow Bar (Visible on Dashboard; navigation-only, no auto-scans) -->
+        <Border x:Name="DashboardQuickBar" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
           <StackPanel>
-            <TextBlock x:Name="Card0Label" Text="Records" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-            <TextBlock x:Name="Card0Value" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-            <TextBlock x:Name="Card0Sub" Text="Ready" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+            <TextBlock Text="Guided Workflow: Understand &#x2192; Diagnose &#x2192; Investigate &#x2192; Review Evidence &#x2192; Decide &#x2192; Act &#x2192; Verify &#x2192; Compare" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6"/>
+            <WrapPanel>
+              <Button x:Name="QuickReadiness" Content="1. Readiness" Padding="10,4" Margin="0,0,6,3" ToolTip="Check host permissions and evidence coverage"/>
+              <Button x:Name="QuickSystem" Content="2. System health" Padding="10,4" Margin="0,0,6,3" ToolTip="Inspect Windows build, memory, and local disks"/>
+              <Button x:Name="QuickDiagnostics" Content="3. Health diagnostics" Padding="10,4" Margin="0,0,6,3" ToolTip="Run Quick, Standard, Full, or Custom LSDR diagnostic scans"/>
+              <Button x:Name="QuickInventory" Content="4. Processes &amp; startup" Padding="10,4" Margin="0,0,6,3" ToolTip="Investigate processes, services, startup entries, and tasks"/>
+              <Button x:Name="QuickNetwork" Content="5. Network" Padding="10,4" Margin="0,0,6,3" ToolTip="Inspect interfaces, routes, DNS, and endpoints"/>
+              <Button x:Name="QuickHistory" Content="6. History &amp; baselines" Padding="10,4" Margin="0,0,6,3" ToolTip="Browse and compare stored SQLite observations"/>
+              <Button x:Name="QuickActionHistory" Content="7. Audit &amp; recovery" Padding="10,4" Margin="0,0,0,3" ToolTip="Review hash-chained action history and recovery custody"/>
+            </WrapPanel>
           </StackPanel>
         </Border>
-        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
-          <StackPanel>
-            <TextBlock x:Name="Card1Label" Text="Findings / Alerts" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-            <TextBlock x:Name="Card1Value" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-            <TextBlock x:Name="Card1Sub" Text="None detected" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
-          </StackPanel>
+
+        <!-- Real-Evidence Visual Overview Meters (Visible only when measured observations exist) -->
+        <Border x:Name="VisualOverviewPanel" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+          <UniformGrid x:Name="VisualMetersHost" Rows="1"/>
         </Border>
-        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,6,0">
-          <StackPanel>
-            <TextBlock x:Name="Card2Label" Text="Coverage" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-            <TextBlock x:Name="Card2Value" Text="Full" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-            <TextBlock x:Name="Card2Sub" Text="No provider gaps" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
-          </StackPanel>
-        </Border>
-        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6">
-          <StackPanel>
-            <TextBlock x:Name="Card3Label" Text="Observation Mode" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-            <TextBlock x:Name="Card3Value" Text="Live" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-            <TextBlock x:Name="Card3Sub" Text="Ready" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
-          </StackPanel>
-        </Border>
-      </UniformGrid>
+      </StackPanel>
 
       <!-- Request Inputs, Options, Specialized Action Bars & Results Toolbar -->
       <StackPanel Grid.Row="2">
@@ -226,11 +408,11 @@ function New-WinCareWindow {
         <TextBlock x:Name="ApprovalHint" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{DynamicResource Brush.BannerWarnFg}" Margin="0,2,0,5"/>
 
         <!-- Dedicated Interactive Settings Center Panel (Visible on Settings route) -->
-        <Border x:Name="SettingsPanel" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,2,0,6">
+        <Border x:Name="SettingsPanel" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
           <StackPanel>
-            <TextBlock Text="WinCare Preferences (Applied immediately; separated from trusted policies and approvals)" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,8"/>
+            <TextBlock Text="WinCare Preferences (Applied immediately; separated from trusted policies and approvals)" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6"/>
             <WrapPanel>
-              <StackPanel Margin="0,0,14,6">
+              <StackPanel Margin="0,0,12,4">
                 <TextBlock Text="Theme" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetTheme" Width="110"/>
               </StackPanel>
@@ -334,6 +516,7 @@ function New-WinCareWindow {
       <DataGrid Grid.Row="4" x:Name="Results" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
                 CanUserSortColumns="True" SelectionMode="Extended"
                 EnableRowVirtualization="True" EnableColumnVirtualization="True" GridLinesVisibility="Horizontal"
+                HorizontalGridLinesBrush="{DynamicResource Brush.GridLine}"
                 RowHeight="{DynamicResource Grid.RowHeight}" Background="{DynamicResource Brush.SurfaceBg}"
                 AlternatingRowBackground="{DynamicResource Brush.GridAltRowBg}"
                 Foreground="{DynamicResource Brush.TextPrimary}" BorderBrush="{DynamicResource Brush.CardBorder}"
@@ -377,6 +560,7 @@ function New-WinCareWindow {
           <Button x:Name="UseBefore" Content="Set as before" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
           <Button x:Name="UseAfter" Content="Set as after" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
           <Button x:Name="InspectCurrent" Content="Inspect current" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
+          <Button x:Name="InvestigateFinding" Content="&#x2192; Investigate finding" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
           <ComboBox x:Name="ServiceOperation" Width="148" Margin="0,0,6,2" Visibility="Collapsed" AutomationProperties.Name="Service operation"/>
           <Button x:Name="PreviewAction" Content="&#x26A1; Preview action" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
           <Button x:Name="PreviewTerminate" Content="&#x26A0; Preview termination" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
@@ -410,10 +594,13 @@ function New-WinCareWindow {
     $script:wcWindow = [Windows.Markup.XamlReader]::Load($reader)
     $script:wcControls = @{}
     foreach ($name in @(
-        'SidebarCol','SidebarBorder','ThemeQuickToggle','NavSearch','PrivilegeBadge','Version','Navigation',
+        'SidebarCol','SidebarBorder','ThemeQuickToggle','NavSearch','ClearNavSearch','PrivilegeBadge','Version','Navigation',
         'PinFavorite','OpenSettingsBtn','Heading','Description','PrivilegeBanner','PrivilegeBannerText',
-        'HistoricalBanner','HistoricalBannerText','CardsPanel','Card0Label','Card0Value','Card0Sub',
-        'Card1Label','Card1Value','Card1Sub','Card2Label','Card2Value','Card2Sub','Card3Label','Card3Value','Card3Sub',
+        'HistoricalBanner','HistoricalBannerText','CardsPanel',
+        'Card0Accent','Card0Label','Card0Value','Card0Sub','Card1Accent','Card1Label','Card1Value','Card1Sub',
+        'Card2Accent','Card2Label','Card2Value','Card2Sub','Card3Accent','Card3Label','Card3Value','Card3Sub',
+        'DashboardQuickBar','QuickReadiness','QuickSystem','QuickDiagnostics','QuickInventory','QuickNetwork','QuickHistory','QuickActionHistory',
+        'VisualOverviewPanel','VisualMetersHost',
         'InputLabel','Input','Browse','OtherInputPanel','OtherLabel','Other','BrowseOther','OptionsPanel','ApprovalHint',
         'SettingsPanel','SetTheme','SetFontSize','SetDensity','SetStartupPage','SetTimeFormat','SetHealthProfile',
         'SetExportFormat','SetRetentionDays','SetViewMode','SetMaxRows','SetAutoSaveHistory','SetReuseProof','SetOpenFavorites','SetShareSafe',
@@ -423,7 +610,7 @@ function New-WinCareWindow {
         'FavoritesBar','FavOpenBtn','FavUpBtn','FavDownBtn','FavRemoveBtn',
         'Collect','Cancel','Kinds','ViewMode','GroupRows','ResetViewBtn','SavePresetBtn','Filter','Busy','Status','Results',
         'EvidenceRow','EvidenceModeBtn','CopyEvidenceBtn','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter',
-        'InspectCurrent','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','Evidence','ReportPanel','ExportFolder','BrowseExportFolder','Export'
+        'InspectCurrent','InvestigateFinding','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','Evidence','ReportPanel','ExportFolder','BrowseExportFolder','Export'
     )) {
         $script:wcControls[$name] = $script:wcWindow.FindName($name)
     }
@@ -518,6 +705,7 @@ function New-WinCareWindow {
     $script:wcRebuildNavigation = {
         param([string]$SelectFeatureId = '')
         $query = if ($script:wcControls.NavSearch.Text) { $script:wcControls.NavSearch.Text.Trim() } else { '' }
+        $script:wcControls.ClearNavSearch.Visibility = if ($query) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $favIds = @($script:wcState.Prefs.favorites.pinnedFeatures)
         $visible = @($script:wcCatalog.Items | Where-Object { -not $_.ContainsKey('AutomationOnly') })
         $entries = [Collections.Generic.List[object]]::new()
@@ -530,11 +718,21 @@ function New-WinCareWindow {
                 }
             }
         }
+        $groupOrder = @('Home','Health & Diagnostics','Investigations','Network & Usage','Management & Cleanup','History & Data','Audit & Recovery','Settings & Engine')
+        $grouped = @{}
+        foreach ($g in $groupOrder) { $grouped[$g] = [Collections.Generic.List[object]]::new() }
         foreach ($item in $visible) {
             $grp = Get-WinCareNavigationGroupName -FeatureId $item.Id
             if ($query -and ($item.Name -notlike "*$query*" -and $item.Description -notlike "*$query*" -and $grp -notlike "*$query*")) { continue }
             $star = if ($item.Id -in $favIds) { "$($script:wcGlyphStarFilled) " } else { '' }
-            $entries.Add([pscustomobject]@{ Id=$item.Id; Name=$item.Name; DisplayTitle="$star$($item.Name)"; Group=$grp; Feature=$item })
+            if (-not $grouped.ContainsKey($grp)) { $grouped[$grp] = [Collections.Generic.List[object]]::new() }
+            $grouped[$grp].Add([pscustomobject]@{ Id=$item.Id; Name=$item.Name; DisplayTitle="$star$($item.Name)"; Group=$grp; Feature=$item })
+        }
+        foreach ($g in $groupOrder) {
+            foreach ($entry in $grouped[$g]) { $entries.Add($entry) }
+        }
+        foreach ($extraKey in ($grouped.Keys | Where-Object { $_ -notin $groupOrder })) {
+            foreach ($entry in $grouped[$extraKey]) { $entries.Add($entry) }
         }
 
         $script:wcState.NavItems = $entries.ToArray()
@@ -551,13 +749,73 @@ function New-WinCareWindow {
         }
     }
 
+    $script:wcResolveToneBrushKey = {
+        param([string]$Tone)
+        switch ($Tone) {
+            'Ok'      { return 'Brush.MeterOkFill' }
+            'Warning' { return 'Brush.MeterWarnFill' }
+            'Error'   { return 'Brush.MeterErrFill' }
+            'Info'    { return 'Brush.MeterInfoFill' }
+            default   { return 'Brush.CardBorder' }
+        }
+    }
+
     $script:wcUpdateCards = {
-        param([object[]]$Rows, [object]$Response, [string]$FeatureId)
-        $cards = Get-WinCareDashboardSummaryCards -Rows $Rows -Response $Response -FeatureId $FeatureId
-        $script:wcControls.Card0Label.Text = $cards[0].Label; $script:wcControls.Card0Value.Text = $cards[0].Value; $script:wcControls.Card0Sub.Text = $cards[0].Subtext
-        $script:wcControls.Card1Label.Text = $cards[1].Label; $script:wcControls.Card1Value.Text = $cards[1].Value; $script:wcControls.Card1Sub.Text = $cards[1].Subtext
-        $script:wcControls.Card2Label.Text = $cards[2].Label; $script:wcControls.Card2Value.Text = $cards[2].Value; $script:wcControls.Card2Sub.Text = $cards[2].Subtext
-        $script:wcControls.Card3Label.Text = $cards[3].Label; $script:wcControls.Card3Value.Text = $cards[3].Value; $script:wcControls.Card3Sub.Text = $cards[3].Subtext
+        param([object[]]$Rows, [object]$Response, [string]$FeatureId, [switch]$IsCollecting)
+        $cards = Get-WinCareDashboardSummaryCards -Rows $Rows -Response $Response -FeatureId $FeatureId -IsCollecting:$IsCollecting
+        for ($i = 0; $i -lt 4; $i++) {
+            $script:wcControls["Card${i}Label"].Text = $cards[$i].Label
+            $script:wcControls["Card${i}Value"].Text = $cards[$i].Value
+            $script:wcControls["Card${i}Sub"].Text = $cards[$i].Subtext
+            $bKey = & $script:wcResolveToneBrushKey ([string]$cards[$i].Tone)
+            $script:wcControls["Card${i}Accent"].SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $bKey)
+        }
+    }
+
+    $script:wcUpdateVisualOverview = {
+        param([string]$FeatureId, [object[]]$Rows, [object]$Response)
+        $hostGrid = $script:wcControls.VisualMetersHost
+        $hostGrid.Children.Clear()
+        $meters = @(Get-WinCareOverviewMetrics -FeatureId $FeatureId -Rows $Rows -Response $Response | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['Label'] })
+        if ($meters.Count -eq 0) {
+            $script:wcControls.VisualOverviewPanel.Visibility = [Windows.Visibility]::Collapsed
+            return
+        }
+        $shownMeters = @($meters | Select-Object -First 4)
+        $hostGrid.Rows = 1
+        $hostGrid.Columns = $shownMeters.Count
+        foreach ($m in $shownMeters) {
+            $box = [Windows.Controls.StackPanel]::new()
+            $box.Margin = [Windows.Thickness]::new(0, 0, 12, 0)
+
+            $hdr = [Windows.Controls.TextBlock]::new()
+            $hdr.Text = [string]$m.Label
+            $hdr.FontSize = 11
+            $hdr.FontWeight = [Windows.FontWeights]::SemiBold
+            $hdr.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Brush.TextPrimary')
+            $null = $box.Children.Add($hdr)
+
+            $bar = [Windows.Controls.ProgressBar]::new()
+            $bar.Minimum = 0; $bar.Maximum = 100
+            $bar.Value = [Math]::Min(100.0, [Math]::Max(0.0, [double]$m.Percent))
+            $bar.Height = 7
+            $bar.Margin = [Windows.Thickness]::new(0, 4, 0, 3)
+            $bar.BorderThickness = [Windows.Thickness]::new(0)
+            $bar.SetResourceReference([Windows.Controls.ProgressBar]::BackgroundProperty, 'Brush.MeterTrackBg')
+            $fillKey = & $script:wcResolveToneBrushKey ([string]$m.Tone)
+            $bar.SetResourceReference([Windows.Controls.ProgressBar]::ForegroundProperty, $fillKey)
+            $null = $box.Children.Add($bar)
+
+            $cap = [Windows.Controls.TextBlock]::new()
+            $cap.Text = [string]$m.Caption
+            $cap.FontSize = 11
+            $cap.TextTrimming = [Windows.TextTrimming]::CharacterEllipsis
+            $cap.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Brush.TextSecondary')
+            $null = $box.Children.Add($cap)
+
+            $null = $hostGrid.Children.Add($box)
+        }
+        $script:wcControls.VisualOverviewPanel.Visibility = [Windows.Visibility]::Visible
     }
 
     $script:wcApplyColumnsForFeature = {
@@ -592,6 +850,7 @@ function New-WinCareWindow {
 
     $script:wcSelectFeature = {
         param([string]$Id,[string]$InputValue,[string]$OtherValue,[hashtable]$OptionValues=@{})
+        if ($null -ne $script:wcState.Operation) { return }
         $target = $script:wcState.NavItems | Where-Object { $_.Id -ceq $Id } | Select-Object -First 1
         if (-not $target) {
             $script:wcControls.NavSearch.Text = ''
@@ -627,10 +886,16 @@ function New-WinCareWindow {
         $feature = if ($nav) { $nav.Feature } else { $null }
         $selected = $script:wcControls.Results.SelectedItem
         $busy = $null -ne $script:wcState.Operation
-        foreach ($btn in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) {
+        foreach ($btn in @('UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter','InspectCurrent','InvestigateFinding','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval')) {
             $script:wcControls[$btn].Visibility = [Windows.Visibility]::Collapsed
         }
         if ($null -eq $feature -or $null -eq $selected -or $busy) { return }
+        $invTarget = Get-WinCareFindingInvestigationTarget -Row $selected
+        if ($null -ne $invTarget -and $invTarget.FeatureId -cne $feature.Id) {
+            $script:wcControls.InvestigateFinding.Content = [string][char]0x2192 + ' ' + $invTarget.Label
+            $script:wcControls.InvestigateFinding.Tag = $invTarget.FeatureId
+            $script:wcControls.InvestigateFinding.Visibility = [Windows.Visibility]::Visible
+        }
         if ($feature.Id -eq 'diagnostic-catalog' -and $selected.Kind -in @('Diagnostic','Scenario')) { $script:wcControls.UseSelection.Visibility = [Windows.Visibility]::Visible }
         if ($feature.Id -eq 'runs' -and $selected.Kind -eq 'Saved run') {
             $script:wcControls.OpenRun.Visibility = [Windows.Visibility]::Visible
@@ -669,11 +934,7 @@ function New-WinCareWindow {
         $kind = [string]$script:wcControls.Kinds.SelectedItem
         $query = $script:wcControls.Filter.Text.Trim()
         $maxRows = [Math]::Max(50, [int]$script:wcState.Prefs.output.maxDisplayRows)
-        $shown = @($script:wcState.Rows | Where-Object {
-            $null -ne $_ -and
-            (-not $kind -or $kind -eq 'All kinds' -or $_.Kind -eq $kind) -and
-            (-not $query -or ($_.Kind -like "*$query*" -or $_.Name -like "*$query*" -or $_.Source -like "*$query*" -or $_.State -like "*$query*" -or $_.Detail -like "*$query*"))
-        } | Select-Object -First $maxRows)
+        $shown = @(Filter-WinCareRows -Rows $script:wcState.Rows -Kind $kind -Query $query -MaxRows $maxRows)
         if ($script:wcControls.GroupRows.IsChecked) {
             $lcv = [Windows.Data.ListCollectionView]::new($shown)
             $lcv.GroupDescriptions.Add([Windows.Data.PropertyGroupDescription]::new('Kind'))
@@ -712,6 +973,7 @@ function New-WinCareWindow {
             $script:wcControls.Results.SelectedIndex = 0
         }
         & $script:wcUpdateCards $script:wcState.Rows $Response $fid
+        & $script:wcUpdateVisualOverview $fid $script:wcState.Rows $Response
         $hasHistorical = ($fid -eq 'history-data') -or (@($script:wcState.Rows).Count -gt 0 -and @($script:wcState.Rows | Where-Object { $null -ne $_ -and $_.PSObject.Properties['IsHistorical'] -and $_.IsHistorical }).Count -gt 0)
         if ($hasHistorical) {
             $script:wcControls.HistoricalBanner.Visibility = [Windows.Visibility]::Visible
@@ -731,6 +993,10 @@ function New-WinCareWindow {
         $script:wcControls.Collect.IsEnabled = -not $Running
         $script:wcControls.Cancel.IsEnabled = $Running -and -not $isApply
         $script:wcControls.Navigation.IsEnabled = -not $Running
+        $script:wcControls.DashboardQuickBar.IsEnabled = -not $Running
+        $script:wcControls.OpenSettingsBtn.IsEnabled = -not $Running
+        $script:wcControls.NavSearch.IsEnabled = -not $Running
+        $script:wcControls.ClearNavSearch.IsEnabled = -not $Running
         $script:wcControls.Input.IsEnabled = -not $Running
         $script:wcControls.Other.IsEnabled = -not $Running
         $script:wcControls.Browse.IsEnabled = -not $Running
@@ -738,6 +1004,10 @@ function New-WinCareWindow {
         $script:wcControls.Export.IsEnabled = (-not $Running) -and ($null -ne $script:wcState.Export)
         $script:wcControls.ReportPanel.IsEnabled = $script:wcControls.Export.IsEnabled
         foreach ($entry in $script:wcState.Options.Values) { $entry.Control.IsEnabled = -not $Running }
+        if ($Running) {
+            $fid = if ($nav) { $nav.Id } else { '' }
+            & $script:wcUpdateCards @() $null $fid -IsCollecting
+        }
         & $script:wcUpdateRowActions
     }
 
@@ -753,15 +1023,21 @@ function New-WinCareWindow {
         $script:wcControls.SettingsPanel.Visibility = if ($feature.Id -eq 'settings') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $script:wcControls.HistoryBar.Visibility = if ($feature.Id -eq 'history-data') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $script:wcControls.FavoritesBar.Visibility = if ($feature.Id -eq 'favorites') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.DashboardQuickBar.Visibility = if ($feature.Id -eq 'dashboard') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
 
-        # Proactive privilege banner before user attempts elevated actions
-        if ($feature.Id -eq 'windows-services' -and $script:wcState.Prefs.securityReadiness.showPrivilegeBanners) {
+        # Proactive privilege, scope, and safety guidance banner
+        $bannerInfo = if ($script:wcState.Prefs.securityReadiness.showPrivilegeBanners) {
+            Get-WinCareFeatureGuidanceBanner -FeatureId $feature.Id -IsElevated $script:wcIsElevated
+        } else { $null }
+        if ($null -ne $bannerInfo) {
             $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Visible
-            $script:wcControls.PrivilegeBannerText.Text = if ($script:wcIsElevated) {
-                'Elevated session detected: eligible standalone Local Service changes can be previewed and applied.'
-            } else {
-                'Standard user session: Windows services are read-only here. Start WinCare as Administrator to preview or apply service state changes.'
-            }
+            $script:wcControls.PrivilegeBannerText.Text = $bannerInfo.Text
+            $bgKey = if ($bannerInfo.Kind -eq 'Info') { 'Brush.BannerInfoBg' } else { 'Brush.BannerWarnBg' }
+            $fgKey = if ($bannerInfo.Kind -eq 'Info') { 'Brush.BannerInfoFg' } else { 'Brush.BannerWarnFg' }
+            $bdKey = if ($bannerInfo.Kind -eq 'Info') { 'Brush.BannerInfoBorder' } else { 'Brush.BannerWarnBorder' }
+            $script:wcControls.PrivilegeBanner.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $bgKey)
+            $script:wcControls.PrivilegeBanner.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $bdKey)
+            $script:wcControls.PrivilegeBannerText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $fgKey)
         }
         else {
             $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Collapsed
@@ -914,6 +1190,18 @@ function New-WinCareWindow {
     # Wire Events (avoiding $sender/$event automatic variable shadowing!)
     $script:wcControls.Navigation.Add_SelectionChanged({ & $script:wcShowFeature })
     $script:wcControls.NavSearch.Add_TextChanged({ & $script:wcRebuildNavigation })
+    $script:wcControls.ClearNavSearch.Add_Click({ $script:wcControls.NavSearch.Text = ''; $script:wcControls.NavSearch.Focus() | Out-Null })
+    $script:wcControls.QuickReadiness.Add_Click({ & $script:wcSelectFeature -Id 'readiness' })
+    $script:wcControls.QuickSystem.Add_Click({ & $script:wcSelectFeature -Id 'system' })
+    $script:wcControls.QuickDiagnostics.Add_Click({ & $script:wcSelectFeature -Id 'diagnostics' })
+    $script:wcControls.QuickInventory.Add_Click({ & $script:wcSelectFeature -Id 'inventory' })
+    $script:wcControls.QuickNetwork.Add_Click({ & $script:wcSelectFeature -Id 'network' })
+    $script:wcControls.QuickHistory.Add_Click({ & $script:wcSelectFeature -Id 'history-data' })
+    $script:wcControls.QuickActionHistory.Add_Click({ & $script:wcSelectFeature -Id 'action-history' })
+    $script:wcControls.InvestigateFinding.Add_Click({
+        $tid = [string]$script:wcControls.InvestigateFinding.Tag
+        if ($tid) { & $script:wcSelectFeature -Id $tid }
+    })
     $script:wcControls.Kinds.Add_SelectionChanged({ & $script:wcApplyFilter })
     $script:wcControls.Filter.Add_TextChanged({ & $script:wcApplyFilter })
     $script:wcControls.Results.Add_SelectionChanged({ $script:wcState.ConfirmDeleteId = ''; & $script:wcRenderEvidence; & $script:wcUpdateRowActions })
@@ -1111,6 +1399,11 @@ function New-WinCareWindow {
         if (-not $s -or -not $s.Id) { return }
         & $script:wcSelectFeature -Id $s.Id
         if ($s.Kind -eq 'Saved preset' -and $s.Raw) {
+            if ($s.Raw.PSObject.Properties['kindFilter'] -and $s.Raw.kindFilter) {
+                $kf = [string]$s.Raw.kindFilter
+                if (-not $script:wcControls.Kinds.Items.Contains($kf)) { $null = $script:wcControls.Kinds.Items.Add($kf) }
+                $script:wcControls.Kinds.SelectedItem = $kf
+            }
             if ($s.Raw.PSObject.Properties['filterText']) { $script:wcControls.Filter.Text = [string]$s.Raw.filterText }
         }
     })

@@ -174,24 +174,36 @@ function Resolve-WinCareLocalPath {
     return $full
 }
 
-function Get-WinCarePackageFileStamps {
-    param([Parameter(Mandatory)][string]$Root,[Parameter(Mandatory)][object[]]$Files)
-    # Stamp ALL manifest-listed files (not only scripts/JSON) so a delete-and-drop swap
-    # of any non-executable file for an injected script cannot pass session reuse.
-    $stamps = @{}
-    foreach ($entry in $Files) {
-        $rel = [string]$entry.path
-        $full = Resolve-WinCareLocalPath -Path (Join-Path $Root $rel)
-        $stamps[$rel] = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash
-    }
-    return $stamps
+function New-WinCareSha256 {
+    try { return [System.Security.Cryptography.SHA256Cng]::new() }
+    catch { return [System.Security.Cryptography.SHA256]::Create() }
 }
 
-function Get-WinCareDirectoryFileCountStrict {
+function Get-WinCareFastSha256Hex {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][System.Security.Cryptography.SHA256]$Hasher
+    )
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Engine file is missing, a directory, or a reparse point.'
+    }
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = $Hasher.ComputeHash($stream)
+        return ([BitConverter]::ToString($bytes).Replace('-', ''))
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Get-WinCareDirectoryInventoryStrict {
     param([Parameter(Mandatory)][string]$Root)
+    # Single-pass non-reparse walk returning the exact HashSet of verified full file paths.
+    $paths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $queue = New-Object 'System.Collections.Generic.Queue[string]'
     $queue.Enqueue($Root)
-    $count = 0
     while ($queue.Count -gt 0) {
         $dir = $queue.Dequeue()
         foreach ($entry in @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)) {
@@ -202,29 +214,80 @@ function Get-WinCareDirectoryFileCountStrict {
                 $queue.Enqueue($entry.FullName)
             }
             else {
-                $count++
+                $null = $paths.Add([IO.Path]::GetFullPath($entry.FullName))
             }
         }
     }
-    return $count
+    return ,$paths
+}
+
+function Get-WinCarePackageFileStamps {
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][object[]]$Files,
+        [Parameter(Mandatory)][string]$ManifestPath,
+        [Parameter(Mandatory)][System.Collections.Generic.HashSet[string]]$Inventory
+    )
+    # Stamp ALL manifest-listed files PLUS active manifest(s) so zero unhashed file slots exist
+    # (prevents delete-and-drop swap of PACKAGE-MANIFEST.json in Signed builds or stray manifests).
+    $stamps = @{}
+    $rootPrefix = $Root.TrimEnd('\') + '\'
+    $expectedPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $hasher = New-WinCareSha256
+    try {
+        foreach ($entry in $Files) {
+            $rel = [string]$entry.path
+            $full = [IO.Path]::GetFullPath((Join-Path $Root $rel))
+            if (-not $full.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase) -or -not $Inventory.Contains($full)) {
+                throw 'Engine file path escapes root or is absent from verified inventory.'
+            }
+            $stamps[$rel] = Get-WinCareFastSha256Hex -Path $full -Hasher $hasher
+            $null = $expectedPaths.Add($full)
+        }
+        $manifestFull = [IO.Path]::GetFullPath($ManifestPath)
+        $null = $expectedPaths.Add($manifestFull)
+        # In Signed builds, PACKAGE-MANIFEST.json is also present beside SIGNED-MANIFEST.json; stamp it too!
+        $baseManifestFull = [IO.Path]::GetFullPath((Join-Path $Root 'PACKAGE-MANIFEST.json'))
+        if ($Inventory.Contains($baseManifestFull) -and -not $expectedPaths.Contains($baseManifestFull)) {
+            $stamps['PACKAGE-MANIFEST.json'] = Get-WinCareFastSha256Hex -Path $baseManifestFull -Hasher $hasher
+            $null = $expectedPaths.Add($baseManifestFull)
+        }
+        if ($Inventory.Count -ne $expectedPaths.Count) {
+            throw 'Engine directory contains unexpected files outside the verified manifest set.'
+        }
+    }
+    finally {
+        $hasher.Dispose()
+    }
+    return [pscustomobject]@{ Stamps = $stamps; ExpectedPaths = $expectedPaths }
 }
 
 function Test-WinCareSessionProofReusable {
     param([object]$Cached,[string]$Root,[string]$Manifest,[string]$Verifier,[object]$Pin)
     if ($null -eq $Cached) { return $false }
+    $hasher = New-WinCareSha256
     try {
-        if ((Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash -ne $Pin.ManifestHash -or
-            (Get-FileHash -LiteralPath $Verifier -Algorithm SHA256).Hash -ne $Pin.VerifierHash) { return $false }
-        $currentFileCount = Get-WinCareDirectoryFileCountStrict -Root $Root
-        if ($currentFileCount -ne $Cached.TotalFileCount) { return $false }
+        if ((Get-WinCareFastSha256Hex -Path $Manifest -Hasher $hasher) -ne $Pin.ManifestHash -or
+            (Get-WinCareFastSha256Hex -Path $Verifier -Hasher $hasher) -ne $Pin.VerifierHash) { return $false }
+        # Full strict directory walk confirms zero reparse points AND exact file path set equality.
+        $currentInventory = Get-WinCareDirectoryInventoryStrict -Root $Root
+        if ($currentInventory.Count -ne $Cached.ExpectedPaths.Count) { return $false }
+        foreach ($p in $currentInventory) {
+            if (-not $Cached.ExpectedPaths.Contains($p)) { return $false }
+        }
+        $rootPrefix = $Root.TrimEnd('\') + '\'
         foreach ($kv in $Cached.Stamps.GetEnumerator()) {
-            $safePath = Resolve-WinCareLocalPath -Path (Join-Path $Root $kv.Key)
-            if ((Get-FileHash -LiteralPath $safePath -Algorithm SHA256).Hash -ne $kv.Value) { return $false }
+            $full = [IO.Path]::GetFullPath((Join-Path $Root $kv.Key))
+            if (-not $full.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+            if ((Get-WinCareFastSha256Hex -Path $full -Hasher $hasher) -ne $kv.Value) { return $false }
         }
         return $true
     }
     catch {
         return $false
+    }
+    finally {
+        $hasher.Dispose()
     }
 }
 
@@ -286,14 +349,14 @@ function Confirm-WinCareEngine {
         SignatureStatus = $proof.signatureStatus
         AllSignedReady  = [bool]$proof.allSignedReady
     }
-    $stamps = Get-WinCarePackageFileStamps -Root $root -Files @($proof.files)
-    $totalFiles = Get-WinCareDirectoryFileCountStrict -Root $root
-    if ($null -ne $stamps) {
+    $inventory = Get-WinCareDirectoryInventoryStrict -Root $root
+    $stampBundle = Get-WinCarePackageFileStamps -Root $root -Files @($proof.files) -ManifestPath $manifest -Inventory $inventory
+    if ($null -ne $stampBundle) {
         $script:SessionEngineCache[$cacheKey] = [pscustomobject]@{
-            Proof          = $result
-            Stamps         = $stamps
-            TotalFileCount = $totalFiles
-            VerifiedAtUtc  = [datetime]::UtcNow.ToString('o')
+            Proof         = $result
+            Stamps        = $stampBundle.Stamps
+            ExpectedPaths = $stampBundle.ExpectedPaths
+            VerifiedAtUtc = [datetime]::UtcNow.ToString('o')
         }
     }
     return $result

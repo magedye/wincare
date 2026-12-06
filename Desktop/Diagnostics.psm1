@@ -17,7 +17,16 @@ function ConvertTo-WinCareScanData {
             [pscustomobject]@{Kind='Metric';Name=$item.name;State=$item.dataQuality;Detail="$($item.value) $($item.unit)";Evidence=$item}
         }
         foreach ($item in $Scan.RecommendedActions) {
-            [pscustomobject]@{Kind='Recommendation';Name='Review guidance';State='Information';Evidence=$item}
+            $recName = if ($item.PSObject.Properties['remediationName'] -and $item.remediationName) { [string]$item.remediationName }
+                elseif ($item.PSObject.Properties['findingTitle'] -and $item.findingTitle) { [string]$item.findingTitle }
+                else { 'Review guidance' }
+            $recState = if ($item.PSObject.Properties['availability'] -and $item.availability) { [string]$item.availability } else { 'Guidance' }
+            $recDetail = if ($item.PSObject.Properties['blockedReason'] -and $item.blockedReason) { [string]$item.blockedReason }
+                elseif ($item.PSObject.Properties['rationale'] -and $item.rationale) { [string]$item.rationale }
+                elseif ($item.PSObject.Properties['findingSummary'] -and $item.findingSummary) { [string]$item.findingSummary }
+                else { 'Review finding evidence before taking any manual or governed step.' }
+            $recRisk = if ($item.PSObject.Properties['riskLevel'] -and $item.riskLevel) { [string]$item.riskLevel } else { 'None' }
+            [pscustomobject]@{Kind='Recommendation';Name=$recName;State=$recState;Detail=$recDetail;Risk=$recRisk;Evidence=$item}
         }
     )
     [pscustomobject]@{records=$rows;scan=$Scan;status=$manifest.status}

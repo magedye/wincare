@@ -148,13 +148,13 @@ The internal LSDR engine remains independently invocable for programmatic/CLI us
 
 ## Desktop Workflows
 
-- **Dashboard**: Verified engine status, active preferences, and recent historical runs
-- **Health diagnostics & Symptom scenarios**: `Quick` / `Standard` / `Full` / `Custom` profiles and symptom-driven scopes
-- **Processes, Startup, Services, Tasks, Network, Projects, SRUM**: Focused read-only investigation views
-- **Settings**: 11 validated preference categories (appearance, display, diagnostics, reports, performance, storage, security)
-- **Favorites**: Pinned features and saved view presets (navigation-only; never triggers automatic collection or mutations)
+- **Dashboard**: Guided workflow bar (`Understand -> Diagnose -> Investigate -> Review Evidence -> Decide -> Act -> Verify -> Compare`), verified engine status, privilege/mode posture, real-evidence visual meters, and recent historical runs — with truthful 10-state KPI cards (`Not scanned`, `Collecting`, `Completed`, `Partial`, `Unavailable`, `Unsupported`, `Failed`, `Cancelled`, `Timed out`, `Historical`)
+- **Health diagnostics & Symptom scenarios**: `Quick` / `Standard` / `Full` / `Custom` profiles, module coverage & finding breakdown meters, actionable fact-vs-hypothesis evidence formatting, and one-click navigation from findings to the relevant investigation view
+- **Processes, Startup, Services, Tasks, Network, Projects, SRUM**: Focused read-only investigation views with fast row filtering and specialized column templates
+- **Settings**: 11 validated preference categories with consistent Light, Dark, and System theming across all controls (including dropdowns, checkboxes, expanders, tables, and sidebar navigation)
+- **Favorites**: Pinned features and saved view presets restoring both text and kind filters (navigation-only; never triggers automatic collection or mutations)
 - **History & Data**: Shared SQLite history browsing, search, filter, pin, annotate, baseline, compare, archive, backup, restore, retention
-- **Governed Management**: Explicit preview, 5-minute single-use approval with exact phrase, post-execution verification, hash-chained audit, DPAPI-protected recovery custody
+- **Governed Management**: Proactive privilege and scope banners, explicit preview, 5-minute single-use approval with exact phrase, post-execution verification, hash-chained audit, DPAPI-protected recovery custody
 
 ## Historical Data Storage & Protection
 

@@ -170,9 +170,18 @@ try {
     } elseif ($definition.Route -eq 'Dashboard') {
         $engineProof=Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$reuseProof
         $hist=Invoke-WinCareHistoryOperation -Proof $engineProof -Operation 'List' -Options @{ Limit = 15 }
+        $isElevated = $false
+        try {
+            $idObj = [Security.Principal.WindowsIdentity]::GetCurrent()
+            try { $isElevated = ([Security.Principal.WindowsPrincipal]::new($idObj)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+            finally { $idObj.Dispose() }
+        } catch { $isElevated = $false }
+        $privState = if ($isElevated) { 'Administrator' } else { 'Standard user' }
+        $privDetail = if ($isElevated) { 'Elevated session: read-only diagnostics and eligible standalone service/governed actions available after explicit preview.' } else { 'Read-only default session: diagnostics and user-scoped workflows ready; service mutations require starting WinCare as Administrator.' }
         $rows=@(
             [pscustomobject]@{Kind='Engine';Name="LSDR $($engineProof.Release) ($($engineProof.Profile))";Source='WinCare';State=$engineProof.HashStatus;Detail="Verified commit $($engineProof.SourceCommit.Substring(0,8)) | Mode=$($engineProof.ExecutionMode) | AllSignedReady=$($engineProof.AllSignedReady)";Evidence=$engineProof}
-            [pscustomobject]@{Kind='Preferences';Name="Theme: $($prefs.appearance.theme) | Density: $($prefs.appearance.density)";Source='Settings';State='Active';Detail="Auto-save history: $($prefs.dataStorage.autoSaveHistory) | Pinned favorites: $(@($prefs.favorites.pinnedFeatures).Count)";Evidence=$prefs}
+            [pscustomobject]@{Kind='Restriction';Name="Session privilege: $privState";Source='Security';State=if($isElevated){'Available'}else{'Partial'};Detail=$privDetail;Evidence=[pscustomobject]@{isElevated=$isElevated;executionMode=$engineProof.ExecutionMode;profile=$engineProof.Profile}}
+            [pscustomobject]@{Kind='Preferences';Name="Theme: $($prefs.appearance.theme) | Density: $($prefs.appearance.density)";Source='Settings';State='Active';Detail="Auto-save history: $($prefs.dataStorage.autoSaveHistory) | ShareSafe: $($prefs.reports.shareSafeMasking) | Pinned favorites: $(@($prefs.favorites.pinnedFeatures).Count)";Evidence=$prefs}
         ) + @($hist.records)
         $status='Completed'
         $result=[pscustomobject]@{contractVersion='1.0';provider='WinCare';dataQuality='Complete';completedAtUtc=[datetime]::UtcNow.ToString('o');records=$rows;coverage=@()}
