@@ -143,6 +143,15 @@ Describe 'WinCare Engine Integrity, Mode Binding & Safe Local Path Validation (E
             Remove-Item -LiteralPath $emptyDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
+
+    It 'Executes a real Inspector Readiness query and preserves array-typed contract fields' {
+        $activeEngine = Get-WinCareDefaultEngineRoot
+        $packet = Invoke-WinCareInspector -EngineRoot $activeEngine -Arguments @{ Mode = 'Readiness' } -AllowSessionReuse
+        $packet.contractVersion | Should -Be '1.0'
+        $packet.extensions.inspector.view | Should -Be 'Readiness'
+        $packet.findings -is [array] | Should -BeTrue
+        $packet.errors -is [array] | Should -BeTrue
+    }
 }
 
 Describe 'WinCare Settings, Preferences, Favorites & Saved View Presets (Settings.psm1)' {

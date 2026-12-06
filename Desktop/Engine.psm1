@@ -16,7 +16,7 @@ function Get-WinCareObjectProperty {
     if ($null -eq $InputObject) { return $null }
     $prop = $InputObject.PSObject.Properties[$Name]
     if ($null -eq $prop) { return $null }
-    return $prop.Value
+    return ,$prop.Value
 }
 
 function Get-WinCareProductVersion {
