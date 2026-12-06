@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0",
+  "recordType": "LocalCandidateQualification",
+  "qualifiedAtUtc": "2026-12-06T18:06:16.2486145Z",
+  "qualifiedCodeCommit": "25970bd7b698002c6d594aabc800a1d74eea1549",
+  "productVersion": "2.0.0-rc.2",
+  "recommendedNextPublicVersion": "2.0.0-rc.3",
+  "runtime": {
+    "mandatoryPowerShell": "5.1.26100.9711",
+    "pesterVersion": "5.9.2",
+    "psScriptAnalyzerVersion": "1.25.0",
+    "supplementaryPowerShell": "7.6.4",
+    "cscVersion": "4.8.9221.0",
+    "osVersion": "Microsoft Windows NT 10.0.26200.0"
+  },
+  "package": {
+    "profile": "Standard",
+    "distribution": "LocalCandidate",
+    "deterministicReproducible": true,
+    "zipFileName": "WinCare-2.0.0-rc.2-Standard.zip",
+    "durableLocalRelativeDir": "dist/local-candidate-2.0.0-rc.2-25970bd",
+    "sizeBytes": 540888,
+    "fileCount": 163,
+    "sourceTreeDirty": false,
+    "sha256": "6E085583FF6A4A33476C497F6A4518B390353F120D28B3C8039850C0A446F8D1",
+    "manifestSha256": "814A8A17D3D2481EC3104362B9691346F08E83178420D44A99068CC01FD1C5F7",
+    "engineManifestSha256": "E943AFDE987A6E37B78A6224CE290869186953CDD0A9E374819D14161AC94B2C",
+    "engineVerifierSha256": "75FF92C4810AB2AAC7F33372AB08192CC2CC4155A8E06D97FE1FF4A04C65DE0B",
+    "engineZipSha256": "39149ED4F900DD8449E9E52BDB4934B0FEAC115FA5DBB28AE9431C9ED4B07143",
+    "sqliteAdapterSha256": "9caf06896966aae197997e78a1a63ab4a88f6f8ecb44c0a6cbeb3e6855f618d7",
+    "sqliteAdapterFingerprintSha256": "6fe054269b811c8ce629a61a8c31c9390bcdaa1c5c004f6fe450b4a7ff8849bc"
+  },
+  "results": {
+    "staticAnalysis": { "status": "Passed", "parsedFiles": 91, "errors": 0, "lsdrIssues": 0 },
+    "sqliteAdapterProvenance": { "status": "Passed", "fingerprintLines": 79 },
+    "cleanCloneDevPrep": { "status": "Passed", "failClosedBeforePrep": true, "gitDirtyAfterPrep": 0 },
+    "lsdrUnitContractSafetyPs51": { "passed": 256, "failed": 0, "skipped": 0 },
+    "lsdrInspectorSelfTestPs51": { "passed": 266, "failed": 0, "parsedFiles": 76 },
+    "extractedPackageIntegrity": { "status": "Passed", "verifiedFiles": 162 },
+    "extractedWinCareIntegrationPs51": { "passed": 18, "failed": 0, "skipped": 0 },
+    "extractedCandidateAutomation": { "attempts": 19, "expectedPassed": 19, "missing": 0 },
+    "extractedWpfDesktopSta": { "stage": "Completed", "openedMs": 4067, "cancel": "Cancelled", "timeout": "TimedOut" },
+    "extractedWpfPreferencesSta": { "stage": "Completed", "openedMs": 385, "reloaded": "Restored", "grouped": true, "unGrouped": true },
+    "extractedWpfHistorySta": { "status": "Passed", "steps": 26, "elapsedMs": 64298 },
+    "extractedSqliteInterop": { "passed": true, "lsdrHistoryMentionsWinCare": true, "winCareOpensLsdrRecord": true },
+    "extractedUiScreenshots": [
+      { "file": "01-dashboard-light.png", "sha256": "6C623189D660FBCBC48CDDD65B197A137CBF365DFF0CEBF626F3066E275A8366" },
+      { "file": "02-system-health-light.png", "sha256": "246CDD321D19AECFAEB89064324E987E1970C7B954F8DDD4C43B580F2A66A638" },
+      { "file": "03-settings-dark.png", "sha256": "8AFA753F24CDB768DC832968F317222991C39C5F06E5F57F917243AC73BB1E98" },
+      { "file": "04-services-dark.png", "sha256": "BA1790454193C5964CC255927CC260A1E30CF6020DCF935B745A4333B4619361" }
+    ]
+  },
+  "performancePs51": {
+    "baseline": { "convert2000RowsMs": 7974, "filter2000RowsAvgMs": 109.6, "engineColdMs": 5738, "engineWarmReuseAvgMs": 2192.8 },
+    "final": { "convert2000RowsMs": 2456, "filter2000RowsAvgMs": 64.9, "engineColdMs": 2513, "engineWarmReuseAvgMs": 628.4 }
+  },
+  "unverifiedCapabilities": [
+    "Hosted GitHub Actions CI run on remote repository (awaiting push authorization)",
+    "Optional Signed distribution under effective AllSigned (no local signing certificate authorized)",
+    "Live elevated state-changing remediation/service/MSI/AppX mutations (requires disposable Windows VM)"
+  ]
+}
