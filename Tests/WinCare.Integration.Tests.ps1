@@ -354,3 +354,356 @@ Describe 'WinCare Service Target Validation & Action Lifecycle Safeguards' {
         $desktopSrc | Should -Not -Match 'Mode:(?:Automatic|Manual|Disabled)'
     }
 }
+
+Describe 'WinCare Unified Feature Catalog & Fail-Closed Validation (Features.psd1 + Requests.psm1)' {
+    It 'Validates production catalog with 43 features and 7 registered presentation families' {
+        $cat = Get-WinCareCatalog
+        $res = Test-WinCareCatalog -Catalog $cat
+        $res.IsValid | Should -BeTrue
+        $res.Errors.Count | Should -Be 0
+        $res.FeatureCount | Should -Be 43
+        $res.FamilyCount | Should -Be 7
+    }
+
+    It 'Rejects duplicate IDs, unknown families, unregistered components/actions, unsupported routes, and read-only safety violations' {
+        $base = Get-WinCareCatalog
+
+        # 1. Duplicate ID
+        $dup = $base.Clone()
+        $dup.Items = @($base.Items[0], $base.Items[0])
+        $rDup = Test-WinCareCatalog -Catalog $dup
+        $rDup.IsValid | Should -BeFalse
+        ($rDup.Errors -join '; ') | Should -Match 'Duplicate feature identifier'
+
+        # 2. Unregistered presentation family
+        $badFam = $base.Clone()
+        $badItem = $base.Items[0].Clone(); $badItem.Id = 'test-bad-fam'; $badItem.Family = 'UnregisteredFamily'
+        $badFam.Items = @($badItem)
+        $rFam = Test-WinCareCatalog -Catalog $badFam
+        $rFam.IsValid | Should -BeFalse
+        ($rFam.Errors -join '; ') | Should -Match 'unregistered presentation family'
+
+        # 3. Unregistered component & action & unsupported route
+        $badRefs = $base.Clone()
+        $bi2 = $base.Items[0].Clone()
+        $bi2.Id = 'test-bad-refs'; $bi2.Route = 'UnknownRoute'; $bi2.Components = @('FakeWidget'); $bi2.Actions = @('FakeAction')
+        $badRefs.Items = @($bi2)
+        $rRefs = Test-WinCareCatalog -Catalog $badRefs
+        $rRefs.IsValid | Should -BeFalse
+        ($rRefs.Errors -join '; ') | Should -Match 'unsupported route'
+        ($rRefs.Errors -join '; ') | Should -Match 'unregistered component'
+        ($rRefs.Errors -join '; ') | Should -Match 'unregistered action'
+
+        # 4. Read-only feature attempting to bind ActionApply/ActionPreview or mutation preview/approval actions (incl. lowercase bypass)
+        $badSafety = $base.Clone()
+        $bi3 = $base.Items[0].Clone()
+        $bi3.Id = 'test-ro-escalation'; $bi3.SafetyClass = 'ReadOnly'; $bi3.Route = 'ActionApply'; $bi3.Actions = @('Collect','PrepareApproval','PreviewAction')
+        $badSafety.Items = @($bi3)
+        $rSafe = Test-WinCareCatalog -Catalog $badSafety
+        $rSafe.IsValid | Should -BeFalse
+        ($rSafe.Errors -join '; ') | Should -Match "cannot bind to 'ActionApply' route"
+        ($rSafe.Errors -join '; ') | Should -Match "cannot register action 'PrepareApproval'"
+        ($rSafe.Errors -join '; ') | Should -Match "cannot register action 'PreviewAction'"
+
+        # 5. Uppercase ID, ReadOnly on ActionPreview, PreviewOnly on ActionApply, missing Settings
+        $badCase = $base.Clone()
+        $badCase.Remove('Settings')
+        $bi4 = $base.Items[0].Clone(); $bi4.Id = 'Bad-Case-Id'
+        $bi5 = $base.Items[0].Clone(); $bi5.Id = 'ro-preview'; $bi5.SafetyClass = 'ReadOnly'; $bi5.Route = 'ActionPreview'
+        $bi6 = $base.Items[0].Clone(); $bi6.Id = 'prev-apply'; $bi6.SafetyClass = 'PreviewOnly'; $bi6.Route = 'ActionApply'
+        $badCase.Items = @($bi4, $bi5, $bi6)
+        $rCase = Test-WinCareCatalog -Catalog $badCase
+        $rCase.IsValid | Should -BeFalse
+        ($rCase.Errors -join '; ') | Should -Match 'Settings hashtable is missing'
+        ($rCase.Errors -join '; ') | Should -Match "Invalid feature identifier: 'Bad-Case-Id'"
+        ($rCase.Errors -join '; ') | Should -Match "cannot bind to 'ActionPreview' route"
+        ($rCase.Errors -join '; ') | Should -Match 'PreviewOnly feature ''prev-apply'' cannot bind to ActionApply'
+    }
+}
+
+Describe 'WinCare Isolated Feature Extension Protocol (Temporary Catalog, Never Shipped)' {
+    It 'Registers, validates, composes, and executes an isolated sample extension without shipping it in production' {
+        $prodCat = Get-WinCareCatalog
+        @($prodCat.Items | Where-Object Id -ceq 'sample-uptime-check').Count | Should -Be 0
+
+        $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ('wc-ext-proto-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $tmpDir -Force
+        try {
+            $srcPsd1 = [IO.File]::ReadAllText((Join-Path $script:desktopDir 'Features.psd1'), [Text.Encoding]::UTF8)
+            $sampleEntry = @"
+        @{
+            Id='sample-uptime-check'; Name='Sample Uptime Check'; Group='Health & Diagnostics'; Family='TelemetryMonitor'; Route='System'; Input='None'; Seconds=30
+            PrimaryActionLabel='Collect'; SafetyClass='ReadOnly'; SupportsExport=`$true; SupportsHistory=`$false; ColumnTemplate='ResourceTelemetry'
+            Components=@('SummaryCards','VisualMeters','ContextBanner','FilterToolbar','ResultsGrid','EvidenceInspector','ExportPanel')
+            Actions=@('Collect','Export')
+            Description='Isolated extension example reusing TelemetryMonitor and System route without modifying Desktop.psm1.'
+        }
+"@
+            $marker = '    Settings = @{'
+            $idx = $srcPsd1.IndexOf($marker)
+            $idx | Should -BeGreaterThan 0
+            $insertPos = $srcPsd1.LastIndexOf('    )', $idx)
+            $insertPos | Should -BeGreaterThan 0
+            $extPsd1 = $srcPsd1.Substring(0, $insertPos) + $sampleEntry + "`r`n" + $srcPsd1.Substring($insertPos)
+            $tmpCatalogPath = Join-Path $tmpDir 'Features.Extension.psd1'
+            [IO.File]::WriteAllText($tmpCatalogPath, $extPsd1, [Text.Encoding]::UTF8)
+
+            # 1. Fail-closed catalog load & validation
+            $extCat = Get-WinCareCatalog -CatalogPath $tmpCatalogPath
+            $extCat.Items.Count | Should -Be ($prodCat.Items.Count + 1)
+            $extFeat = $extCat.Items | Where-Object Id -ceq 'sample-uptime-check' | Select-Object -First 1
+            $extFeat | Should -Not -BeNullOrEmpty
+
+            # 2. Automatic navigation grouping, workspace layout composition, and column specialization
+            Get-WinCareNavigationGroupName -FeatureId $extFeat.Id -Feature $extFeat | Should -Be 'Health & Diagnostics'
+            $layout = Resolve-WinCareWorkspaceLayout -Feature $extFeat -Catalog $extCat -IsElevated $false
+            $layout.Family | Should -Be 'TelemetryMonitor'
+            $layout.IsReadOnly | Should -BeTrue
+            $layout.ShowVisualMeters | Should -BeTrue
+            $layout.ShowExportPanel | Should -BeTrue
+            $layout.InspectorTabs | Should -Contain 'Provenance'
+
+            $cols = Get-WinCareColumnProfile -FeatureId $extFeat.Id -ViewMode Structured -Feature $extFeat
+            $cols[0].Header | Should -Be 'Telemetry Bucket'
+
+            # 3. Actual read-only execution reusing the System provider + adaptive evidence inspection
+            $sysRaw = Get-WinCareSystem
+            $sysPacket = [pscustomobject]@{ provider = 'WinCare'; records = $sysRaw.records; coverage = $sysRaw.coverage }
+            $sysPacket.records.Count | Should -BeGreaterThan 0
+            $rows = @(ConvertTo-WinCareRows -Response ([pscustomobject]@{ feature = $extFeat.Id; status = 'Completed'; elapsedMs = 25; result = $sysPacket }))
+            $rows.Count | Should -BeGreaterThan 0
+            $summary = Format-WinCareStructuredEvidence -Row $rows[0] -TimeFormat UTC
+            $summary | Should -Match 'Live Observation'
+            $prov = Format-WinCareEvidenceProvenance -Row $rows[0] -Feature $extFeat -TimeFormat UTC
+            $prov | Should -Match 'Catalog Feature: sample-uptime-check'
+            $prov | Should -Match 'Safety Boundary: ReadOnly'
+        }
+        finally {
+            Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'WinCare Workspace Composer, Adaptive Evidence Inspector & Context Envelope (DesktopLogic.psm1)' {
+    It 'Composes declarative workspace layouts across all 7 presentation families and formats Provenance & Coverage' {
+        $cat = Get-WinCareCatalog
+        $dashFeat = $cat.Items | Where-Object Id -ceq 'dashboard' | Select-Object -First 1
+        $dashLayout = Resolve-WinCareWorkspaceLayout -Feature $dashFeat -Catalog $cat
+        $dashLayout.ShowDashboardQuickBar | Should -BeTrue
+        $dashLayout.ShowSettingsPanel | Should -BeFalse
+        $dashLayout.PrimaryActionLabel | Should -Be 'Refresh overview'
+
+        $setFeat = $cat.Items | Where-Object Id -ceq 'settings' | Select-Object -First 1
+        $setLayout = Resolve-WinCareWorkspaceLayout -Feature $setFeat -Catalog $cat
+        $setLayout.ShowSettingsPanel | Should -BeTrue
+        $setLayout.SupportsExport | Should -BeFalse
+
+        $histFeat = $cat.Items | Where-Object Id -ceq 'history-data' | Select-Object -First 1
+        $histLayout = Resolve-WinCareWorkspaceLayout -Feature $histFeat -Catalog $cat
+        $histLayout.ShowHistoryBar | Should -BeTrue
+
+        $svcFeat = $cat.Items | Where-Object Id -ceq 'windows-services' | Select-Object -First 1
+        $svcLayout = Resolve-WinCareWorkspaceLayout -Feature $svcFeat -Catalog $cat -IsElevated $false
+        $svcLayout.GuidanceBanner | Should -Not -BeNullOrEmpty
+        $svcLayout.GuidanceBanner.Kind | Should -Be 'Warn'
+
+        $histRow = [pscustomobject]@{
+            Kind = 'Historical finding'; Name = 'High Disk Latency'; Source = 'LSDR'; State = 'Medium'
+            Detail = 'Historical observation'; Id = 'f-101'; ObservedUtc = '2026-12-01T10:00:00Z'; IsHistorical = $true
+            Raw = [pscustomobject]@{ ActionId = 'WinCare.Service.Manage'; ActionTarget = 'Spooler' }
+        }
+        $provText = Format-WinCareEvidenceProvenance -Row $histRow -Feature $histFeat -TimeFormat UTC
+        $provText | Should -Match 'Historical Snapshot \(Read-Only'
+        $provText | Should -Match 'Blocked on historical row'
+        $provText | Should -Match '2026-12-01 10:00:00Z'
+    }
+
+    It 'Validates Context Envelopes fail-closed, flags stale/historical context, and rejects authorization fields' {
+        $cat = Get-WinCareCatalog
+
+        # 1. Valid live finding context + return state
+        $ctx = New-WinCareNavigationContext -SourceFeatureId 'diagnostics' -TargetFeatureId 'windows-services' `
+            -EntityType 'Service' -EntityId 'W32Time' -FilterHint 'W32Time' -ObservationRef 'SVC.Stopped' `
+            -EvidenceRefs @('ev-1') -SourceLabel 'Health diagnostics' -ReturnState @{ FeatureId='diagnostics'; FilterText='SVC'; KindFilter='Finding' }
+        $vOk = Test-WinCareNavigationContext -Context $ctx -Catalog $cat
+        $vOk.IsValid | Should -BeTrue
+        $vOk.ResolutionStatus | Should -Be 'Resolved'
+        $vOk.IsStale | Should -BeFalse
+        $vOk.IsHistorical | Should -BeFalse
+        $vOk.SafeFilterHint | Should -Be 'W32Time'
+        $ctx.returnState.FeatureId | Should -Be 'diagnostics'
+        $ctx.returnState.FilterText | Should -Be 'SVC'
+
+        # 2. Safe read-only port input hint
+        $portCtx = New-WinCareNavigationContext -SourceFeatureId 'network' -TargetFeatureId 'port' -FilterHint '443'
+        $vPort = Test-WinCareNavigationContext -Context $portCtx -Catalog $cat
+        $vPort.IsValid | Should -BeTrue
+        $vPort.SafeInputHint | Should -Be '443'
+
+        # 3. Historical context flagged as read-only / requires fresh collection
+        $histCtx = New-WinCareNavigationContext -SourceFeatureId 'history-data' -TargetFeatureId 'resources' -IsHistorical $true
+        $vHist = Test-WinCareNavigationContext -Context $histCtx -Catalog $cat
+        $vHist.IsValid | Should -BeTrue
+        $vHist.ResolutionStatus | Should -Be 'Historical'
+        $vHist.RequiresFreshCollection | Should -BeTrue
+
+        # 4. Stale context (>15 min old)
+        $oldUtc = [datetimeoffset]::UtcNow.AddMinutes(-30).ToString('o')
+        $staleCtx = New-WinCareNavigationContext -SourceFeatureId 'diagnostics' -TargetFeatureId 'resources' -ObservedAtUtc $oldUtc
+        $vStale = Test-WinCareNavigationContext -Context $staleCtx -Catalog $cat
+        $vStale.IsValid | Should -BeTrue
+        $vStale.ResolutionStatus | Should -Be 'Stale'
+        $vStale.IsStale | Should -BeTrue
+        $vStale.RequiresFreshCollection | Should -BeTrue
+
+        # 5. Unregistered / automation-only target rejected as Unresolved
+        $badTarget = New-WinCareNavigationContext -SourceFeatureId 'diagnostics' -TargetFeatureId 'report'
+        $vUnres = Test-WinCareNavigationContext -Context $badTarget -Catalog $cat
+        $vUnres.IsValid | Should -BeFalse
+        $vUnres.ResolutionStatus | Should -Be 'Unresolved'
+
+        # 6. Direct navigation to action-apply / Action-Apply / action-preview rejected fail-closed
+        foreach ($badTgt in @('action-apply','Action-Apply','action-preview')) {
+            $applyCtx = New-WinCareNavigationContext -SourceFeatureId 'diagnostics' -TargetFeatureId $badTgt
+            $vApply = Test-WinCareNavigationContext -Context $applyCtx -Catalog $cat
+            $vApply.IsValid | Should -BeFalse
+            $vApply.ResolutionStatus | Should -Be 'RejectedSecurity'
+        }
+
+        # 7. Any authorization/execution field (top-level or nested inside returnState) rejected fail-closed
+        foreach ($forbid in @('PlanId','ApprovalPhrase','ConfirmPlanId','ActionId','AutoExecute')) {
+            $tampered = @{ sourceFeatureId = 'diagnostics'; targetFeatureId = 'windows-services'; $forbid = 'evil' }
+            $vBad = Test-WinCareNavigationContext -Context $tampered -Catalog $cat
+            $vBad.IsValid | Should -BeFalse
+            $vBad.ResolutionStatus | Should -Be 'RejectedSecurity'
+        }
+        $nestedBad = @{ sourceFeatureId = 'diagnostics'; targetFeatureId = 'resources'; returnState = @{ FeatureId = 'diagnostics'; PlanId = 'evil' } }
+        (Test-WinCareNavigationContext -Context $nestedBad -Catalog $cat).ResolutionStatus | Should -Be 'RejectedSecurity'
+
+        $badRetTarget = @{ sourceFeatureId = 'diagnostics'; targetFeatureId = 'resources'; returnState = @{ FeatureId = 'action-apply' } }
+        (Test-WinCareNavigationContext -Context $badRetTarget -Catalog $cat).ResolutionStatus | Should -Be 'RejectedSecurity'
+
+        # 8. Historical source features ('run', 'compare-runs', 'open-snapshot') ALWAYS force Historical context & rows
+        $runCtx = New-WinCareNavigationContext -SourceFeatureId 'run' -TargetFeatureId 'windows-services' -IsHistorical $false
+        $vRun = Test-WinCareNavigationContext -Context $runCtx -Catalog $cat
+        $vRun.IsValid | Should -BeTrue
+        $vRun.ResolutionStatus | Should -Be 'Historical'
+        $vRun.IsHistorical | Should -BeTrue
+        $vRun.RequiresFreshCollection | Should -BeTrue
+
+        $runResp = [pscustomobject]@{
+            feature = 'run'; status = 'Completed'; elapsedMs = 10
+            result = [pscustomobject]@{ provider = 'LSDR'; coverage = @(); records = @([pscustomobject]@{ Kind = 'Finding'; Name = 'Saved Finding'; State = 'High'; Detail = 'Old' }) }
+        }
+        $runRows = @(ConvertTo-WinCareRows -Response $runResp)
+        $runRows[0].IsHistorical | Should -BeTrue
+
+        # 9. Far-future observedAtUtc treated as Stale
+        $futCtx = New-WinCareNavigationContext -SourceFeatureId 'diagnostics' -TargetFeatureId 'resources' -ObservedAtUtc '2099-01-01T00:00:00Z'
+        $vFut = Test-WinCareNavigationContext -Context $futCtx -Catalog $cat
+        $vFut.IsValid | Should -BeTrue
+        $vFut.IsStale | Should -BeTrue
+        $vFut.ResolutionStatus | Should -Be 'Stale'
+    }
+}
+
+Describe 'WinCare Per-Feature Verification Matrix Coverage (All 43 Features)' {
+    It 'Verifies catalog, layout composer, column profile, group, and CLI discovery across all 43 features' {
+        $cat = Get-WinCareCatalog
+        $cat.Items.Count | Should -Be 43
+
+        $cliJson = & (Join-Path $script:wcRoot 'WinCare.ps1') -ListFeatures
+        $cliObj = $cliJson | ConvertFrom-Json
+        $cliIds = @($cliObj.Items | ForEach-Object { $_.Id })
+        $cliIds.Count | Should -Be 43
+
+        foreach ($item in $cat.Items) {
+            $cliIds | Should -Contain $item.Id
+            $grp = Get-WinCareNavigationGroupName -FeatureId $item.Id -Feature $item
+            $grp | Should -Not -BeNullOrEmpty
+
+            $layout = Resolve-WinCareWorkspaceLayout -Feature $item -Catalog $cat -IsElevated $false
+            $layout.FeatureId | Should -Be $item.Id
+            $layout.Family | Should -Be $item.Family
+            $layout.Components.Count | Should -BeGreaterThan 0
+            $layout.Actions.Count | Should -BeGreaterThan 0
+            $layout.InspectorTabs | Should -Contain 'Summary'
+            $layout.InspectorTabs | Should -Contain 'Provenance'
+            $layout.InspectorTabs | Should -Contain 'RawJson'
+
+            $cols = Get-WinCareColumnProfile -FeatureId $item.Id -ViewMode Structured -Feature $item
+            $cols.Count | Should -BeGreaterOrEqual 4
+        }
+
+        $baselineJsonPath = Join-Path (Join-Path $script:wcRoot 'Docs') 'Feature-Inventory-Baseline.json'
+        if (Test-Path -LiteralPath $baselineJsonPath -PathType Leaf) {
+            $baseline = Get-Content -LiteralPath $baselineJsonPath -Raw | ConvertFrom-Json
+            $baseline.baselineFeatureCount | Should -Be 43
+            $baseline.currentFeatureCount | Should -Be 43
+            @($baseline.missingFeatures).Count | Should -Be 0
+        }
+    }
+}
+
+Describe 'WinCare Signed Dual-Manifest Session-Reuse Security Regression (Engine.psm1)' {
+    It 'Stamps PACKAGE-MANIFEST.json alongside SIGNED-MANIFEST.json and rejects tamper or delete-and-drop swaps' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('wc-signed-dual-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path (Join-Path $tmp 'Tools') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $tmp 'Core') -Force
+        try {
+            $verifierPath = Join-Path (Join-Path $tmp 'Tools') 'Test-WindowsInspectorPackage.ps1'
+            $corePath = Join-Path (Join-Path $tmp 'Core') 'Demo.psm1'
+            $pkgManifest = Join-Path $tmp 'PACKAGE-MANIFEST.json'
+            $signedManifest = Join-Path $tmp 'SIGNED-MANIFEST.json'
+
+            [IO.File]::WriteAllText($verifierPath, '# verifier stub', [Text.Encoding]::UTF8)
+            [IO.File]::WriteAllText($corePath, 'function Get-Demo { 1 }', [Text.Encoding]::UTF8)
+            [IO.File]::WriteAllText($pkgManifest, '{"profile":"Standard","files":[]}', [Text.Encoding]::UTF8)
+            [IO.File]::WriteAllText($signedManifest, '{"profile":"Signed","files":["Tools/Test-WindowsInspectorPackage.ps1","Core/Demo.psm1"]}', [Text.Encoding]::UTF8)
+
+            InModuleScope Engine -Parameters @{
+                RootPath       = $tmp
+                VerifierPath   = $verifierPath
+                PkgManifest    = $pkgManifest
+                SignedManifest = $signedManifest
+            } {
+                $files = @(
+                    [pscustomobject]@{ path = 'Tools/Test-WindowsInspectorPackage.ps1' }
+                    [pscustomobject]@{ path = 'Core/Demo.psm1' }
+                )
+                $inv = Get-WinCareDirectoryInventoryStrict -Root $RootPath
+                $stampInfo = Get-WinCarePackageFileStamps -Root $RootPath -Files $files -ManifestPath $SignedManifest -Inventory $inv
+                $stampInfo.Stamps.ContainsKey('PACKAGE-MANIFEST.json') | Should -BeTrue
+                $stampInfo.ExpectedPaths.Count | Should -Be 4
+
+                $hasher = New-WinCareSha256
+                try {
+                    $pin = [pscustomobject]@{
+                        ManifestHash = Get-WinCareFastSha256Hex -Path $SignedManifest -Hasher $hasher
+                        VerifierHash = Get-WinCareFastSha256Hex -Path $VerifierPath -Hasher $hasher
+                    }
+                }
+                finally { $hasher.Dispose() }
+
+                $cached = [pscustomobject]@{ Stamps = $stampInfo.Stamps; ExpectedPaths = $stampInfo.ExpectedPaths }
+                Test-WinCareSessionProofReusable -Cached $cached -Root $RootPath -Manifest $SignedManifest -Verifier $VerifierPath -Pin $pin | Should -BeTrue
+
+                # Attack 1: Mutate PACKAGE-MANIFEST.json while SIGNED-MANIFEST.json is untouched
+                $origPkg = [IO.File]::ReadAllBytes($PkgManifest)
+                [IO.File]::WriteAllText($PkgManifest, '{"profile":"Tampered"}', [Text.Encoding]::UTF8)
+                Test-WinCareSessionProofReusable -Cached $cached -Root $RootPath -Manifest $SignedManifest -Verifier $VerifierPath -Pin $pin | Should -BeFalse
+                [IO.File]::WriteAllBytes($PkgManifest, $origPkg)
+                Test-WinCareSessionProofReusable -Cached $cached -Root $RootPath -Manifest $SignedManifest -Verifier $VerifierPath -Pin $pin | Should -BeTrue
+
+                # Attack 2: Delete PACKAGE-MANIFEST.json and drop Core\Injected.ps1 (constant file count = 4)
+                Remove-Item -LiteralPath $PkgManifest -Force
+                $injected = Join-Path (Join-Path $RootPath 'Core') 'Injected.ps1'
+                [IO.File]::WriteAllText($injected, 'Write-Output "injected"', [Text.Encoding]::UTF8)
+                Test-WinCareSessionProofReusable -Cached $cached -Root $RootPath -Manifest $SignedManifest -Verifier $VerifierPath -Pin $pin | Should -BeFalse
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

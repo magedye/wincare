@@ -27,7 +27,8 @@ try {
     $definition=$matchedItems[0]
 
     if ($null -ne $ExportResponse) {
-        if ($definition.Route -in @('ActionPreview','ActionApply','CleanupReview','TemporaryFiles') -or
+        if (-not $definition.SupportsExport -or
+            $definition.Route -in @('ActionPreview','ActionApply','CleanupReview','TemporaryFiles','Settings','Favorites') -or
             ($ExportResponse.result.PSObject.Properties['privateEvidence'] -and $ExportResponse.result.privateEvidence)) {
             throw 'This feature displays private target evidence in WinCare only.'
         }

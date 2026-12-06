@@ -302,7 +302,15 @@ function New-WinCareWindow {
             <Button x:Name="PinFavorite" Content="&#x2606; Pin" Padding="10,4" Margin="0,0,6,0" ToolTip="Pin or unpin this feature in Favorites"/>
             <Button x:Name="OpenSettingsBtn" Content="&#x2699; Settings" Padding="10,4" ToolTip="Open Settings Center"/>
           </StackPanel>
-          <TextBlock x:Name="Heading" FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="Heading" FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Border x:Name="FamilyBadge" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+              <TextBlock x:Name="FamilyBadgeText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}"/>
+            </Border>
+            <Border x:Name="SafetyBadge" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.BannerInfoBorder}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center">
+              <TextBlock x:Name="SafetyBadgeText" FontSize="11" Foreground="{DynamicResource Brush.BannerInfoFg}"/>
+            </Border>
+          </StackPanel>
         </DockPanel>
         <TextBlock x:Name="Description" Margin="0,3,0,8" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
 
@@ -311,6 +319,15 @@ function New-WinCareWindow {
         </Border>
         <Border x:Name="HistoricalBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.BannerInfoBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
           <TextBlock x:Name="HistoricalBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12"/>
+        </Border>
+        <Border x:Name="ContextBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.FocusBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+              <Button x:Name="ReturnContextBtn" Content="&#x2190; Return" Padding="8,2" FontSize="11" Margin="0,0,5,0" ToolTip="Return to the previous view and restore its filter"/>
+              <Button x:Name="ClearContextBtn" Content="&#x2715;" Padding="6,2" FontSize="11" ToolTip="Dismiss navigation context"/>
+            </StackPanel>
+            <TextBlock x:Name="ContextBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"/>
+          </DockPanel>
         </Border>
       </StackPanel>
 
@@ -552,7 +569,10 @@ function New-WinCareWindow {
       <DockPanel Grid.Row="6" Margin="0,4,0,0">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,5">
           <TextBlock Text="Selected evidence" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-          <Button x:Name="EvidenceModeBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11"/>
+          <Button x:Name="TabSummaryBtn" Content="Summary" Padding="7,2" Margin="0,0,4,2" FontSize="11" ToolTip="Structured summary separating observations, hypotheses, and limitations"/>
+          <Button x:Name="TabProvenanceBtn" Content="Provenance &amp; Coverage" Padding="7,2" Margin="0,0,4,2" FontSize="11" ToolTip="Observation freshness, Live vs Historical mode, provider provenance, and safety boundaries"/>
+          <Button x:Name="TabRawJsonBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11" ToolTip="Exact raw JSON payload for selected evidence"/>
+          <Button x:Name="EvidenceModeBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11" Visibility="Collapsed"/>
           <Button x:Name="CopyEvidenceBtn" Content="Copy" Padding="7,2" Margin="0,0,10,2" FontSize="11"/>
           <Button x:Name="UseSelection" Content="Use selection" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
           <Button x:Name="OpenRun" Content="Open run" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
@@ -595,8 +615,8 @@ function New-WinCareWindow {
     $script:wcControls = @{}
     foreach ($name in @(
         'SidebarCol','SidebarBorder','ThemeQuickToggle','NavSearch','ClearNavSearch','PrivilegeBadge','Version','Navigation',
-        'PinFavorite','OpenSettingsBtn','Heading','Description','PrivilegeBanner','PrivilegeBannerText',
-        'HistoricalBanner','HistoricalBannerText','CardsPanel',
+        'PinFavorite','OpenSettingsBtn','Heading','FamilyBadge','FamilyBadgeText','SafetyBadge','SafetyBadgeText','Description','PrivilegeBanner','PrivilegeBannerText',
+        'HistoricalBanner','HistoricalBannerText','ContextBanner','ContextBannerText','ReturnContextBtn','ClearContextBtn','CardsPanel',
         'Card0Accent','Card0Label','Card0Value','Card0Sub','Card1Accent','Card1Label','Card1Value','Card1Sub',
         'Card2Accent','Card2Label','Card2Value','Card2Sub','Card3Accent','Card3Label','Card3Value','Card3Sub',
         'DashboardQuickBar','QuickReadiness','QuickSystem','QuickDiagnostics','QuickInventory','QuickNetwork','QuickHistory','QuickActionHistory',
@@ -609,7 +629,7 @@ function New-WinCareWindow {
         'HistDeleteBtn','HistIntegrityBtn','HistBackupBtn','HistRestoreBtn','HistImportBtn','HistRetentionBtn',
         'FavoritesBar','FavOpenBtn','FavUpBtn','FavDownBtn','FavRemoveBtn',
         'Collect','Cancel','Kinds','ViewMode','GroupRows','ResetViewBtn','SavePresetBtn','Filter','Busy','Status','Results',
-        'EvidenceRow','EvidenceModeBtn','CopyEvidenceBtn','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter',
+        'EvidenceRow','TabSummaryBtn','TabProvenanceBtn','TabRawJsonBtn','EvidenceModeBtn','CopyEvidenceBtn','UseSelection','OpenRun','SaveBaseline','UseBefore','UseAfter',
         'InspectCurrent','InvestigateFinding','ServiceOperation','PreviewAction','PreviewTerminate','PreviewPurge','PrepareApproval','Evidence','ReportPanel','ExportFolder','BrowseExportFolder','Export'
     )) {
         $script:wcControls[$name] = $script:wcWindow.FindName($name)
@@ -647,6 +667,9 @@ function New-WinCareWindow {
         Before       = $null
         After        = $null
         RawEvidence  = $false
+        EvidenceTab  = 'Summary'
+        ActiveContext = $null
+        ActiveLayout = $null
         Prefs        = $prefs
         NavItems     = @()
         ComparePick1 = $null
@@ -656,7 +679,7 @@ function New-WinCareWindow {
         ConfirmDeleteId = ''
         ConfirmRestorePath = ''
     }
-    $script:wcWindow.Tag = [pscustomobject]@{ Active=$null; Last=$null; ExportResult=$null; Options=@{} }
+    $script:wcWindow.Tag = [pscustomobject]@{ Active=$null; Last=$null; ExportResult=$null; Options=@{}; ActiveContext=$null; ActiveLayout=$null }
 
     $script:wcGlyphStarFilled = [string][char]0x2605
     $script:wcGlyphStarOpen   = [string][char]0x2606
@@ -707,7 +730,7 @@ function New-WinCareWindow {
         $query = if ($script:wcControls.NavSearch.Text) { $script:wcControls.NavSearch.Text.Trim() } else { '' }
         $script:wcControls.ClearNavSearch.Visibility = if ($query) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $favIds = @($script:wcState.Prefs.favorites.pinnedFeatures)
-        $visible = @($script:wcCatalog.Items | Where-Object { -not $_.ContainsKey('AutomationOnly') })
+        $visible = @($script:wcCatalog.Items | Where-Object { -not ($_.ContainsKey('AutomationOnly') -and $_['AutomationOnly']) })
         $entries = [Collections.Generic.List[object]]::new()
 
         if ($script:wcState.Prefs.navigation.showFavoritesAtTop -and -not $query) {
@@ -722,7 +745,7 @@ function New-WinCareWindow {
         $grouped = @{}
         foreach ($g in $groupOrder) { $grouped[$g] = [Collections.Generic.List[object]]::new() }
         foreach ($item in $visible) {
-            $grp = Get-WinCareNavigationGroupName -FeatureId $item.Id
+            $grp = Get-WinCareNavigationGroupName -FeatureId $item.Id -Feature $item
             if ($query -and ($item.Name -notlike "*$query*" -and $item.Description -notlike "*$query*" -and $grp -notlike "*$query*")) { continue }
             $star = if ($item.Id -in $favIds) { "$($script:wcGlyphStarFilled) " } else { '' }
             if (-not $grouped.ContainsKey($grp)) { $grouped[$grp] = [Collections.Generic.List[object]]::new() }
@@ -762,7 +785,8 @@ function New-WinCareWindow {
 
     $script:wcUpdateCards = {
         param([object[]]$Rows, [object]$Response, [string]$FeatureId, [switch]$IsCollecting)
-        $cards = Get-WinCareDashboardSummaryCards -Rows $Rows -Response $Response -FeatureId $FeatureId -IsCollecting:$IsCollecting
+        $fam = if ($null -ne $script:wcState.ActiveLayout) { [string]$script:wcState.ActiveLayout.Family } else { '' }
+        $cards = Get-WinCareDashboardSummaryCards -Rows $Rows -Response $Response -FeatureId $FeatureId -Family $fam -IsCollecting:$IsCollecting
         for ($i = 0; $i -lt 4; $i++) {
             $script:wcControls["Card${i}Label"].Text = $cards[$i].Label
             $script:wcControls["Card${i}Value"].Text = $cards[$i].Value
@@ -776,6 +800,10 @@ function New-WinCareWindow {
         param([string]$FeatureId, [object[]]$Rows, [object]$Response)
         $hostGrid = $script:wcControls.VisualMetersHost
         $hostGrid.Children.Clear()
+        if ($null -ne $script:wcState.ActiveLayout -and -not $script:wcState.ActiveLayout.ShowVisualMeters) {
+            $script:wcControls.VisualOverviewPanel.Visibility = [Windows.Visibility]::Collapsed
+            return
+        }
         $meters = @(Get-WinCareOverviewMetrics -FeatureId $FeatureId -Rows $Rows -Response $Response | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['Label'] })
         if ($meters.Count -eq 0) {
             $script:wcControls.VisualOverviewPanel.Visibility = [Windows.Visibility]::Collapsed
@@ -819,9 +847,9 @@ function New-WinCareWindow {
     }
 
     $script:wcApplyColumnsForFeature = {
-        param([string]$FeatureId)
+        param([string]$FeatureId, [hashtable]$Feature = $null)
         $vm = if ($script:wcControls.ViewMode.SelectedItem) { [string]$script:wcControls.ViewMode.SelectedItem } else { 'Structured' }
-        $cols = Get-WinCareColumnProfile -FeatureId $FeatureId -ViewMode $vm
+        $cols = Get-WinCareColumnProfile -FeatureId $FeatureId -ViewMode $vm -Feature $Feature
         $script:wcControls.Results.Columns.Clear()
         $wConv = [Windows.Controls.DataGridLengthConverter]::new()
         foreach ($c in $cols) {
@@ -834,18 +862,133 @@ function New-WinCareWindow {
         }
     }
 
+    $script:wcStyleInspectorTabs = {
+        $allowedTabs = if ($null -ne $script:wcState.ActiveLayout -and $script:wcState.ActiveLayout.InspectorTabs) { @($script:wcState.ActiveLayout.InspectorTabs) } else { @('Summary','Provenance','RawJson') }
+        if ($script:wcState.EvidenceTab -notin $allowedTabs -and $allowedTabs.Count -gt 0) {
+            $script:wcState.EvidenceTab = [string]$allowedTabs[0]
+        }
+        $tabMap = @{
+            'Summary'    = $script:wcControls.TabSummaryBtn
+            'Provenance' = $script:wcControls.TabProvenanceBtn
+            'RawJson'    = $script:wcControls.TabRawJsonBtn
+        }
+        foreach ($tk in $tabMap.Keys) {
+            $btn = $tabMap[$tk]
+            $btn.Visibility = if ($tk -in $allowedTabs) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+            if ($tk -eq $script:wcState.EvidenceTab) {
+                $btn.FontWeight = [Windows.FontWeights]::SemiBold
+                $btn.SetResourceReference([Windows.Controls.Button]::BackgroundProperty, 'Brush.SelectionBg')
+                $btn.SetResourceReference([Windows.Controls.Button]::ForegroundProperty, 'Brush.SelectionFg')
+            }
+            else {
+                $btn.FontWeight = [Windows.FontWeights]::Normal
+                $btn.SetResourceReference([Windows.Controls.Button]::BackgroundProperty, 'Brush.BtnViewBg')
+                $btn.SetResourceReference([Windows.Controls.Button]::ForegroundProperty, 'Brush.BtnViewFg')
+            }
+        }
+        $script:wcState.RawEvidence = ($script:wcState.EvidenceTab -eq 'RawJson')
+        $script:wcControls.EvidenceModeBtn.Content = if ($script:wcState.RawEvidence) { 'Structured' } else { 'Raw JSON' }
+    }
+
     $script:wcRenderEvidence = {
+        & $script:wcStyleInspectorTabs
         $sel = $script:wcControls.Results.SelectedItem
         if ($null -eq $sel) {
             $script:wcControls.Evidence.Text = 'Select a row above to inspect structured evidence, provenance, and coverage.'
             return
         }
-        if ($script:wcState.RawEvidence) {
-            $script:wcControls.Evidence.Text = ($sel.Raw | ConvertTo-Json -Depth 12)
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $feat = if ($nav) { $nav.Feature } else { $null }
+        $resp = if ($feat -and $script:wcState.Cache.ContainsKey($feat.Id)) { $script:wcState.Cache[$feat.Id] }
+            elseif ($feat -and $null -ne $script:wcState.Last -and $script:wcState.Last.feature -ceq $feat.Id) { $script:wcState.Last }
+            else { $null }
+        switch ($script:wcState.EvidenceTab) {
+            'RawJson' {
+                $script:wcControls.Evidence.Text = ($sel.Raw | ConvertTo-Json -Depth 12)
+            }
+            'Provenance' {
+                $script:wcControls.Evidence.Text = Format-WinCareEvidenceProvenance -Row $sel -Response $resp -Feature $feat -TimeFormat $script:wcState.Prefs.general.timeFormat
+            }
+            default {
+                $script:wcControls.Evidence.Text = Format-WinCareStructuredEvidence -Row $sel -TimeFormat $script:wcState.Prefs.general.timeFormat
+            }
+        }
+    }
+
+    $script:wcReadCtxField = {
+        param([object]$Obj, [string]$Key)
+        if ($null -eq $Obj) { return $null }
+        if ($Obj -is [System.Collections.IDictionary]) {
+            if ($Obj.Contains($Key)) { return $Obj[$Key] }
+            return $null
+        }
+        $p = $Obj.PSObject.Properties[$Key]
+        if ($null -ne $p) { return $p.Value }
+        return $null
+    }
+
+    $script:wcUpdateContextBanner = {
+        $ctx = $script:wcState.ActiveContext
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $allowBanner = ($null -eq $script:wcState.ActiveLayout -or $script:wcState.ActiveLayout.ShowContextBanner)
+        $ctxTarget = [string](& $script:wcReadCtxField $ctx 'targetFeatureId')
+        if ($null -eq $ctx -or $null -eq $nav -or -not $allowBanner -or $ctxTarget -cne $nav.Id) {
+            $script:wcControls.ContextBanner.Visibility = [Windows.Visibility]::Collapsed
+            return
+        }
+        $check = Test-WinCareNavigationContext -Context $ctx -Catalog $script:wcCatalog
+        if (-not $check.IsValid) {
+            $script:wcState.ActiveContext = $null
+            $script:wcWindow.Tag.ActiveContext = $null
+            $script:wcControls.ContextBanner.Visibility = [Windows.Visibility]::Collapsed
+            return
+        }
+        $srcLabel = [string](& $script:wcReadCtxField $ctx 'sourceLabel')
+        if (-not $srcLabel) { $srcLabel = $check.SourceFeatureId }
+        $entType = [string](& $script:wcReadCtxField $ctx 'entityType')
+        $entId = [string](& $script:wcReadCtxField $ctx 'entityId')
+        $obsRef = [string](& $script:wcReadCtxField $ctx 'observationRef')
+        $parts = [Collections.Generic.List[string]]::new()
+        $parts.Add("Context from $srcLabel")
+        if ($entType -or $entId) { $parts.Add("Target: $entType $entId".Trim()) }
+        if ($obsRef) { $parts.Add("Ref: $obsRef") }
+        if ($check.IsHistorical) { $parts.Add('Historical (read-only)') }
+        elseif ($check.IsStale) { $parts.Add('Stale -- re-collect live evidence') }
+        else { $parts.Add('Read-only context (no auto-actions)') }
+        $script:wcControls.ContextBannerText.Text = ($parts -join '  |  ')
+        $script:wcControls.ReturnContextBtn.Content = [string][char]0x2190 + " Back to $srcLabel"
+        $bgKey = if ($check.IsStale -or $check.IsHistorical) { 'Brush.BannerWarnBg' } else { 'Brush.BannerInfoBg' }
+        $fgKey = if ($check.IsStale -or $check.IsHistorical) { 'Brush.BannerWarnFg' } else { 'Brush.BannerInfoFg' }
+        $bdKey = if ($check.IsStale -or $check.IsHistorical) { 'Brush.BannerWarnBorder' } else { 'Brush.FocusBorder' }
+        $script:wcControls.ContextBanner.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $bgKey)
+        $script:wcControls.ContextBanner.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $bdKey)
+        $script:wcControls.ContextBannerText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $fgKey)
+        $script:wcControls.ContextBanner.Visibility = [Windows.Visibility]::Visible
+    }
+
+    $script:wcNavigateWithContext = {
+        param([object]$Context)
+        if ($null -ne $script:wcState.Operation) { return }
+        $check = Test-WinCareNavigationContext -Context $Context -Catalog $script:wcCatalog
+        if (-not $check.IsValid) {
+            $script:wcControls.Status.Text = "Context navigation blocked ($($check.ResolutionStatus)): $($check.Reason)"
+            return
+        }
+        $srcLabel = [string](& $script:wcReadCtxField $Context 'sourceLabel')
+        if (-not $srcLabel) { $srcLabel = $check.SourceFeatureId }
+        $script:wcState.ActiveContext = $Context
+        $script:wcWindow.Tag.ActiveContext = $Context
+        if ($check.SafeInputHint) {
+            & $script:wcSelectFeature -Id $check.TargetFeatureId -InputValue $check.SafeInputHint
         }
         else {
-            $script:wcControls.Evidence.Text = Format-WinCareStructuredEvidence -Row $sel -TimeFormat $script:wcState.Prefs.general.timeFormat
+            & $script:wcSelectFeature -Id $check.TargetFeatureId
         }
+        if ($check.SafeFilterHint -and $script:wcState.Rows.Count -gt 0) {
+            $script:wcControls.Filter.Text = $check.SafeFilterHint
+        }
+        & $script:wcUpdateContextBanner
+        $script:wcControls.Status.Text = "Navigated with read-only context from $srcLabel. $($check.FreshnessNote)"
     }
 
     $script:wcSelectFeature = {
@@ -893,7 +1036,7 @@ function New-WinCareWindow {
         $invTarget = Get-WinCareFindingInvestigationTarget -Row $selected
         if ($null -ne $invTarget -and $invTarget.FeatureId -cne $feature.Id) {
             $script:wcControls.InvestigateFinding.Content = [string][char]0x2192 + ' ' + $invTarget.Label
-            $script:wcControls.InvestigateFinding.Tag = $invTarget.FeatureId
+            $script:wcControls.InvestigateFinding.Tag = $invTarget
             $script:wcControls.InvestigateFinding.Visibility = [Windows.Visibility]::Visible
         }
         if ($feature.Id -eq 'diagnostic-catalog' -and $selected.Kind -in @('Diagnostic','Scenario')) { $script:wcControls.UseSelection.Visibility = [Windows.Visibility]::Visible }
@@ -909,9 +1052,12 @@ function New-WinCareWindow {
             $script:wcControls.InspectCurrent.Visibility = [Windows.Visibility]::Visible
         }
         $raw = $selected.Raw
-        $isHistoricalRow = ($selected.PSObject.Properties['IsHistorical'] -and $selected.IsHistorical)
-        # Historical rows NEVER expose live state-changing action buttons directly!
-        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['ActionId'] -and $raw.ActionId) {
+        $layout = $script:wcState.ActiveLayout
+        $isHistoricalRow = ($selected.PSObject.Properties['IsHistorical'] -and $selected.IsHistorical) -or
+            ($null -ne $layout -and $layout.IsReadOnly)
+        $allowedActions = if ($null -ne $layout -and $layout.Actions) { @($layout.Actions) } else { @() }
+        # Historical and ReadOnly views NEVER expose live state-changing action buttons!
+        if (-not $isHistoricalRow -and ('PreviewAction' -in $allowedActions) -and $raw -and $raw.PSObject.Properties['ActionId'] -and $raw.ActionId) {
             if ($raw.ActionId -eq 'WinCare.Service.Manage') {
                 $script:wcControls.ServiceOperation.Visibility = [Windows.Visibility]::Visible
                 $script:wcControls.ServiceOperation.IsEnabled = $script:wcIsElevated
@@ -919,13 +1065,13 @@ function New-WinCareWindow {
             $script:wcControls.PreviewAction.Visibility = [Windows.Visibility]::Visible
             $script:wcControls.PreviewAction.IsEnabled = ($raw.ActionId -ne 'WinCare.Service.Manage' -or $script:wcIsElevated)
         }
-        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['TerminateId'] -and $raw.TerminateId) {
+        if (-not $isHistoricalRow -and ('PreviewTerminate' -in $allowedActions) -and $raw -and $raw.PSObject.Properties['TerminateId'] -and $raw.TerminateId) {
             $script:wcControls.PreviewTerminate.Visibility = [Windows.Visibility]::Visible
         }
-        if (-not $isHistoricalRow -and $raw -and $raw.PSObject.Properties['PurgeTarget'] -and $raw.PurgeTarget) {
+        if (-not $isHistoricalRow -and ('PreviewPurge' -in $allowedActions) -and $raw -and $raw.PSObject.Properties['PurgeTarget'] -and $raw.PurgeTarget) {
             $script:wcControls.PreviewPurge.Visibility = [Windows.Visibility]::Visible
         }
-        if ($feature.Id -eq 'action-preview' -and $raw -and $raw.PSObject.Properties['PlanId'] -and $raw.PlanId) {
+        if ($feature.Id -eq 'action-preview' -and ('PrepareApproval' -in $allowedActions) -and $raw -and $raw.PSObject.Properties['PlanId'] -and $raw.PlanId) {
             $script:wcControls.PrepareApproval.Visibility = [Windows.Visibility]::Visible
         }
     }
@@ -950,7 +1096,10 @@ function New-WinCareWindow {
     $script:wcShowRows = {
         param([object]$Response,[string]$Message)
         $script:wcState.Rows = @(if ($null -ne $Response) { ConvertTo-WinCareRows -Response $Response | Where-Object { $null -ne $_ } })
-        $canExport = $null -ne $Response -and $Response.status -in @('Completed','Partial') -and $null -ne $Response.result -and
+        $nav = $script:wcControls.Navigation.SelectedItem
+        $fid = if ($nav) { $nav.Id } else { '' }
+        $layoutSupportsExport = ($null -eq $script:wcState.ActiveLayout -or $script:wcState.ActiveLayout.SupportsExport)
+        $canExport = $layoutSupportsExport -and $null -ne $Response -and $Response.status -in @('Completed','Partial') -and $null -ne $Response.result -and
             $Response.feature -notin @('action-preview','action-apply','cleanup-review','temporary-files','settings','favorites') -and
             (-not $Response.result.PSObject.Properties['privateEvidence'] -or -not $Response.result.privateEvidence)
         $script:wcState.Export = if ($canExport) { $Response } else { $null }
@@ -964,8 +1113,6 @@ function New-WinCareWindow {
         }
         $script:wcControls.Kinds.SelectedIndex = 0
         & $script:wcApplyFilter
-        $nav = $script:wcControls.Navigation.SelectedItem
-        $fid = if ($nav) { $nav.Id } else { '' }
         # Preview and apply pages return a single governed plan/outcome row; keep it selected
         # so its evidence and the approval control stay reachable without an extra click.
         if ($fid -in @('action-preview','action-apply') -and $null -eq $script:wcControls.Results.SelectedItem -and
@@ -974,7 +1121,7 @@ function New-WinCareWindow {
         }
         & $script:wcUpdateCards $script:wcState.Rows $Response $fid
         & $script:wcUpdateVisualOverview $fid $script:wcState.Rows $Response
-        $hasHistorical = ($fid -eq 'history-data') -or (@($script:wcState.Rows).Count -gt 0 -and @($script:wcState.Rows | Where-Object { $null -ne $_ -and $_.PSObject.Properties['IsHistorical'] -and $_.IsHistorical }).Count -gt 0)
+        $hasHistorical = ($fid -in @('history-data','runs','run','compare-runs','open-snapshot','compare')) -or (@($script:wcState.Rows).Count -gt 0 -and @($script:wcState.Rows | Where-Object { $null -ne $_ -and $_.PSObject.Properties['IsHistorical'] -and $_.IsHistorical }).Count -gt 0)
         if ($hasHistorical) {
             $script:wcControls.HistoricalBanner.Visibility = [Windows.Visibility]::Visible
             $script:wcControls.HistoricalBannerText.Text = "Historical snapshot view $($script:wcGlyphEmDash) displaying saved read-only evidence from the shared SQLite database. Live mutations require fresh target collection."
@@ -994,6 +1141,8 @@ function New-WinCareWindow {
         $script:wcControls.Cancel.IsEnabled = $Running -and -not $isApply
         $script:wcControls.Navigation.IsEnabled = -not $Running
         $script:wcControls.DashboardQuickBar.IsEnabled = -not $Running
+        $script:wcControls.ReturnContextBtn.IsEnabled = -not $Running
+        $script:wcControls.ClearContextBtn.IsEnabled = -not $Running
         $script:wcControls.OpenSettingsBtn.IsEnabled = -not $Running
         $script:wcControls.NavSearch.IsEnabled = -not $Running
         $script:wcControls.ClearNavSearch.IsEnabled = -not $Running
@@ -1015,19 +1164,40 @@ function New-WinCareWindow {
         $nav = $script:wcControls.Navigation.SelectedItem
         if (-not $nav) { return }
         $feature = $nav.Feature
+        $layout = Resolve-WinCareWorkspaceLayout -Feature $feature -Catalog $script:wcCatalog -IsElevated $script:wcIsElevated
+        $script:wcState.ActiveLayout = $layout
+        $script:wcWindow.Tag.ActiveLayout = $layout
+
         $script:wcControls.Heading.Text = $feature.Name
+        $script:wcControls.FamilyBadgeText.Text = $layout.FamilyDisplayName
+        $script:wcControls.SafetyBadgeText.Text = $layout.SafetyBadgeText
+        $sbBg = if ($layout.IsReadOnly) { 'Brush.BannerInfoBg' } else { 'Brush.BannerWarnBg' }
+        $sbFg = if ($layout.IsReadOnly) { 'Brush.BannerInfoFg' } else { 'Brush.BannerWarnFg' }
+        $sbBd = if ($layout.IsReadOnly) { 'Brush.BannerInfoBorder' } else { 'Brush.BannerWarnBorder' }
+        $script:wcControls.SafetyBadge.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $sbBg)
+        $script:wcControls.SafetyBadge.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $sbBd)
+        $script:wcControls.SafetyBadgeText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $sbFg)
+        $script:wcControls.EvidenceRow.Height = [Windows.GridLength]::new([double]$layout.EvidencePanelHeight)
         $script:wcControls.Description.Text = $feature.Description
-        & $script:wcApplyColumnsForFeature $feature.Id
+        & $script:wcApplyColumnsForFeature $feature.Id $feature
         & $script:wcUpdatePinLabel
 
-        $script:wcControls.SettingsPanel.Visibility = if ($feature.Id -eq 'settings') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
-        $script:wcControls.HistoryBar.Visibility = if ($feature.Id -eq 'history-data') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
-        $script:wcControls.FavoritesBar.Visibility = if ($feature.Id -eq 'favorites') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
-        $script:wcControls.DashboardQuickBar.Visibility = if ($feature.Id -eq 'dashboard') { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.SettingsPanel.Visibility = if ($layout.ShowSettingsPanel) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.HistoryBar.Visibility = if ($layout.ShowHistoryBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.FavoritesBar.Visibility = if ($layout.ShowFavoritesBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $script:wcControls.DashboardQuickBar.Visibility = if ($layout.ShowDashboardQuickBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
 
-        # Proactive privilege, scope, and safety guidance banner
+        # Clear navigation context if user navigated away from the context target
+        $activeCtxTarget = [string](& $script:wcReadCtxField $script:wcState.ActiveContext 'targetFeatureId')
+        if ($null -ne $script:wcState.ActiveContext -and $activeCtxTarget -cne $feature.Id) {
+            $script:wcState.ActiveContext = $null
+            $script:wcWindow.Tag.ActiveContext = $null
+        }
+        & $script:wcUpdateContextBanner
+
+        # Proactive privilege, scope, and safety guidance banner from Workspace Composer
         $bannerInfo = if ($script:wcState.Prefs.securityReadiness.showPrivilegeBanners) {
-            Get-WinCareFeatureGuidanceBanner -FeatureId $feature.Id -IsElevated $script:wcIsElevated
+            $layout.GuidanceBanner
         } else { $null }
         if ($null -ne $bannerInfo) {
             $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Visible
@@ -1043,12 +1213,9 @@ function New-WinCareWindow {
             $script:wcControls.PrivilegeBanner.Visibility = [Windows.Visibility]::Collapsed
         }
 
-        $script:wcControls.Collect.Content = switch ($feature.Id) {
-            'action-apply' { "$($script:wcGlyphBolt) Confirm & apply" }
-            'history-data' { "$($script:wcGlyphPlay) Load / Run" }
-            'dashboard'    { "$($script:wcGlyphPlay) Refresh overview" }
-            default        { "$($script:wcGlyphPlay) _Collect" }
-        }
+        $primaryGlyph = if ($feature.Id -eq 'action-apply') { $script:wcGlyphBolt } else { $script:wcGlyphPlay }
+        $primaryText = if ($layout.PrimaryActionLabel -eq 'Collect') { '_Collect' } else { $layout.PrimaryActionLabel }
+        $script:wcControls.Collect.Content = "$primaryGlyph $primaryText"
         $script:wcControls.ApprovalHint.Visibility = [Windows.Visibility]::Collapsed
         $script:wcControls.ApprovalHint.Text = ''
 
@@ -1199,8 +1366,58 @@ function New-WinCareWindow {
     $script:wcControls.QuickHistory.Add_Click({ & $script:wcSelectFeature -Id 'history-data' })
     $script:wcControls.QuickActionHistory.Add_Click({ & $script:wcSelectFeature -Id 'action-history' })
     $script:wcControls.InvestigateFinding.Add_Click({
-        $tid = [string]$script:wcControls.InvestigateFinding.Tag
-        if ($tid) { & $script:wcSelectFeature -Id $tid }
+        $inv = $script:wcControls.InvestigateFinding.Tag
+        $nav = $script:wcControls.Navigation.SelectedItem
+        if ($null -eq $inv -or $null -eq $nav) { return }
+        $targetId = if ($inv -is [string]) { $inv } else { [string]$inv.FeatureId }
+        if (-not $targetId) { return }
+        $retState = @{
+            FeatureId  = $nav.Id
+            FilterText = $script:wcControls.Filter.Text
+            KindFilter = [string]$script:wcControls.Kinds.SelectedItem
+        }
+        $ctx = New-WinCareNavigationContext `
+            -SourceFeatureId $nav.Id `
+            -TargetFeatureId $targetId `
+            -EntityType $(if ($inv -isnot [string] -and $inv.EntityType) { [string]$inv.EntityType } else { 'Finding' }) `
+            -EntityId $(if ($inv -isnot [string] -and $inv.EntityId) { [string]$inv.EntityId } else { '' }) `
+            -FilterHint $(if ($inv -isnot [string] -and $inv.FilterHint) { [string]$inv.FilterHint } else { '' }) `
+            -ObservationRef $(if ($inv -isnot [string] -and $inv.ObservationRef) { [string]$inv.ObservationRef } else { '' }) `
+            -EvidenceRefs $(if ($inv -isnot [string] -and $inv.EvidenceRefs) { @($inv.EvidenceRefs) } else { @() }) `
+            -ObservedAtUtc $(if ($inv -isnot [string] -and $inv.ObservedAtUtc) { [string]$inv.ObservedAtUtc } else { '' }) `
+            -ScopeSummary $(if ($inv -isnot [string] -and $inv.ScopeSummary) { [string]$inv.ScopeSummary } else { '' }) `
+            -IsHistorical (([bool]($inv -isnot [string] -and $inv.IsHistorical)) -or ($nav.Feature.SafetyClass -ceq 'HistoricalReadOnly')) `
+            -SourceLabel $nav.Name `
+            -ReturnState $retState
+        & $script:wcNavigateWithContext $ctx
+    })
+    $script:wcControls.ReturnContextBtn.Add_Click({
+        if ($null -ne $script:wcState.Operation) { return }
+        $ctx = $script:wcState.ActiveContext
+        $ret = & $script:wcReadCtxField $ctx 'returnState'
+        $retFid = [string](& $script:wcReadCtxField $ret 'FeatureId')
+        if ([string]::IsNullOrWhiteSpace($retFid) -or $retFid -ieq 'action-apply' -or $retFid -ieq 'action-preview') { return }
+        $srcLabel = [string](& $script:wcReadCtxField $ctx 'sourceLabel')
+        if (-not $srcLabel) { $srcLabel = $retFid }
+        $retKind = [string](& $script:wcReadCtxField $ret 'KindFilter')
+        $retFilter = & $script:wcReadCtxField $ret 'FilterText'
+        $script:wcState.ActiveContext = $null
+        $script:wcWindow.Tag.ActiveContext = $null
+        & $script:wcSelectFeature -Id $retFid
+        if ($retKind -and $script:wcControls.Kinds.Items.Contains($retKind)) {
+            $script:wcControls.Kinds.SelectedItem = $retKind
+        }
+        if ($null -ne $retFilter) {
+            $script:wcControls.Filter.Text = [string]$retFilter
+        }
+        $script:wcControls.Status.Text = "Returned to $srcLabel with prior view filter restored."
+    })
+    $script:wcControls.ClearContextBtn.Add_Click({
+        if ($null -ne $script:wcState.Operation) { return }
+        $script:wcState.ActiveContext = $null
+        $script:wcWindow.Tag.ActiveContext = $null
+        $script:wcControls.ContextBanner.Visibility = [Windows.Visibility]::Collapsed
+        $script:wcControls.Status.Text = 'Navigation context dismissed.'
     })
     $script:wcControls.Kinds.Add_SelectionChanged({ & $script:wcApplyFilter })
     $script:wcControls.Filter.Add_TextChanged({ & $script:wcApplyFilter })
@@ -1213,9 +1430,20 @@ function New-WinCareWindow {
             $script:wcControls.Status.Text = 'Cancelling request...'
         }
     })
+    $script:wcControls.TabSummaryBtn.Add_Click({
+        $script:wcState.EvidenceTab = 'Summary'
+        & $script:wcRenderEvidence
+    })
+    $script:wcControls.TabProvenanceBtn.Add_Click({
+        $script:wcState.EvidenceTab = 'Provenance'
+        & $script:wcRenderEvidence
+    })
+    $script:wcControls.TabRawJsonBtn.Add_Click({
+        $script:wcState.EvidenceTab = 'RawJson'
+        & $script:wcRenderEvidence
+    })
     $script:wcControls.EvidenceModeBtn.Add_Click({
-        $script:wcState.RawEvidence = -not $script:wcState.RawEvidence
-        $script:wcControls.EvidenceModeBtn.Content = if ($script:wcState.RawEvidence) { 'Structured' } else { 'Raw JSON' }
+        $script:wcState.EvidenceTab = if ($script:wcState.EvidenceTab -eq 'RawJson') { 'Summary' } else { 'RawJson' }
         & $script:wcRenderEvidence
     })
     $script:wcControls.CopyEvidenceBtn.Add_Click({
@@ -1226,7 +1454,7 @@ function New-WinCareWindow {
     })
     $script:wcControls.ViewMode.Add_SelectionChanged({
         $nav = $script:wcControls.Navigation.SelectedItem
-        if ($nav) { & $script:wcApplyColumnsForFeature $nav.Feature.Id }
+        if ($nav) { & $script:wcApplyColumnsForFeature $nav.Feature.Id $nav.Feature }
     })
     $script:wcControls.GroupRows.Add_Checked({ & $script:wcApplyFilter })
     $script:wcControls.GroupRows.Add_Unchecked({ & $script:wcApplyFilter })

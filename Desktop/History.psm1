@@ -38,7 +38,7 @@ function Save-WinCareObservationToHistory {
     $prefs = Get-WinCarePreferences
     if (-not $prefs.dataStorage.autoSaveHistory) { return $null }
     if ($null -eq $Response -or $null -eq $Response.result) { return $null }
-    if ($FeatureId -in @('package', 'history', 'settings', 'favorites', 'action-preview', 'action-apply', 'action-history', 'diagnostic-catalog', 'management')) {
+    if ($FeatureId -in @('package', 'history', 'settings', 'favorites', 'action-preview', 'action-apply', 'action-history', 'diagnostic-catalog', 'management', 'open-snapshot', 'compare')) {
         return $null
     }
 
