@@ -50,4 +50,4 @@
 - ZIP SHA-256: `91864693DA528E7E5B98C81B7FC122EB85088D73671A67F4BEBD4B5A451C89B6`
 - Manifest SHA-256: `ADD4C265453B0AFAE722E116B72725E093ACCDABE5E035D8097D46656B61169C`
 - Source commit: `fb4ebc4180b8788acdcd23294ec7c0e19a1e6ef4`
-- Extracted package workflow test: **NOT VERIFIED** — the in-memory PS 5.1 candidate test remained incomplete in this session and has not been claimed as passed.
+- Extracted package workflow test: **PARTIAL** — 16 baseline feature attempts were accepted or executed, while `report` timed out at 180078 ms and `compare` was missing because its prerequisite report workflow failed. This package test is not a clean PASS and does not verify APNI desktop UI or live provider qualification.
