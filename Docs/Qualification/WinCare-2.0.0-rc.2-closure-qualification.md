@@ -17,7 +17,9 @@
 ## Overall Outcome (Section 38 Rules)
 
 - **Assignment Completion (46-Criterion Matrix `A01–Q10`):** **COMPLETE** (`46 / 46` mandatory criteria **PASS**, `0 FAIL`, `0 PARTIAL`, `0 NOT VERIFIED`).
-- **Documented Standard-User Elevation Boundaries (Coexisting per §38.1):** Live ETW process-start capture in `watch` (`Win32_ProcessStartTrace` requires Administrator privileges; standard-user fail-closed `Failed`/`Unavailable` behavior verified) and elevated `windows-services` mutations (read-only banner & rejection verified in standard-user session) require an Administrator session by Windows design.
+- **Restricted Runtime & Unverified Privileged Environments (Explicit Distinction per §38.1 / §38.2):**
+  - `watch` (`Win32_ProcessStartTrace`): **Safe fail-closed behavior under restricted standard-user permissions is VERIFIED** (`Failed` / `DataQuality=Unavailable` / structured `InspectorQueryFailed`, zero crash). **Successful live ETW event capture under Administrator privileges is NOT VERIFIED** in this standard-user qualification run.
+  - `windows-services` elevated mutations & live host remediation: **Standard-user read-only restriction banners and preview/approval rejection gates are VERIFIED**; **live elevated host mutation execution is NOT VERIFIED** (unauthorized on owner host).
 - **Release & Operational Readiness Gates (Separated per §38.2 — Pending Owner Decision):** See the dedicated **Section 38.2 Release & Operational Readiness Gates** table below.
 
 ---
@@ -37,12 +39,12 @@
 | ID | Criterion | Status | Evidence |
 |---|---|---|---|
 | **A01** | WinCare as single authoritative product with internal modular LSDR engine | **PASS** | `Engine/LSDR/` consolidated internally; `Desktop/Engine.psm1` verified at `c25ed30`. |
-| **A02** | Single authoritative product version (`VERSION` = `2.0.0-rc.2`) | **PASS** | `Get-WinCareProductVersion`, `Get-WinCareCatalog`, `WinCare-2.0.0-rc.2-Standard.manifest.json`. |
-| **A03** | Explicit Source-Dev (`.wincare-dev`) vs Packaged cryptographic binding | **PASS** | Clean-clone fail-closed before `-PrepareDev`, `dirty=0` after; extracted package runs independently after deleting clone. |
-| **A04** | Unified Feature Catalog (`Desktop/Features.psd1`) + 7 registered Presentation Families | **PASS** | `Test-WinCareCatalog` validates 43 features, 7 families, 13 components, 16 actions, 42 routes (`WinCare.Integration.Tests.ps1` 25/25). |
+| **A02** | Single authoritative product version (`VERSION` = `2.0.0-rc.2`) and coordinated lifecycle | **PASS** | `Get-WinCareProductVersion`, `Get-WinCareCatalog`, `WinCare-2.0.0-rc.2-Standard.manifest.json`. |
+| **A03** | No competing manifest, diagnostic engine, database, or unnecessary configuration framework has been introduced | **PASS** | Single authoritative catalog (`Desktop/Features.psd1`), single internal diagnostic engine (`Engine/LSDR`), single shared SQLite database (`lsdr-history.db`), zero parallel manifests or competing config frameworks. |
+| **A04** | Unified Feature Catalog (`Desktop/Features.psd1`) + 7 registered Presentation Families | **PASS** | 43 features, 7 presentation families, 13 components, 16 actions, 42 routes registered in `Desktop/Features.psd1`. |
 | **A05** | Declarative Workspace Composer driving meaningful per-family presentation & interaction | **PASS** | `Resolve-WinCareWorkspaceLayout` drives `FamilyBadge`, `SafetyBadge`, family KPI labels, layout heights, toolbars, meters, inspector tabs, export/action gates across all 7 families. |
-| **A06** | Mandatory Windows PowerShell 5.1, WPF, and shared SQLite persistence preserved | **PASS** | All 91 active scripts parsed under PS 5.1 (0 errors); STA WPF & SQLite interop suites passed on extracted package. |
-| **A07** | Single coherent architecture without competing engines, parallel manifests, duplicate databases, or unnecessary abstraction layers | **PASS** | One catalog (`Desktop/Features.psd1`), one engine (`Engine/LSDR`), one shared SQLite DB, zero competing layers. |
+| **A06** | Mandatory Windows PowerShell 5.1, WPF, SQLite persistence, and explicit Source-Dev vs Packaged binding preserved | **PASS** | All 91 active scripts parsed under PS 5.1 (0 errors); clean-clone fail-closed before `-PrepareDev`; extracted package runs independently after deleting clone; STA WPF & SQLite interop passed. |
+| **A07** | Catalog validation rejects invalid definitions and unresolved references appropriately | **PASS** | `Test-WinCareCatalog` (`Desktop/Requests.psm1`) verified fail-closed in `WinCare.Integration.Tests.ps1` (25/25) against duplicate/invalid/uppercase IDs, missing `Settings`, unregistered families/components/actions, unsupported routes, and read-only/preview safety-class escalations; isolated extension validation verified via `Get-WinCareCatalog -CatalogPath`. |
 
 ### Feature Preservation (`F01–F07`)
 
@@ -52,7 +54,7 @@
 | **F02** | All 43 baseline features preserved without silent removal or degradation | **PASS** | `BaselineCount=43`, `CurrentCount=43`, `Missing=0`; parity checked in `WinCare.Integration.Tests.ps1`. |
 | **F03** | Desktop+CLI (42) and CLI Automation-Only (`report`) access paths preserved | **PASS** | `WinCare.ps1 -ListFeatures` lists all 43 features; `AutomationOnly` parity verified across `Desktop.psm1` and `DesktopLogic.psm1`. |
 | **F04** | Operational restrictions & safety boundaries preserved per feature | **PASS** | `SafetyClass` enforced on all 43 items; `windows-services` read-only for standard users; `management` catalog-only; `action-preview`/`action-apply` two-step. |
-| **F05** | Actual per-feature verification coverage across all 43 features | **PASS** | All **43 / 43** features executed directly against the extracted `c25ed30` package (see 43-feature table below): 42/43 returned full expected `Completed`/`Partial`/safe `Blocked` outcomes under native `RemoteSigned`; `watch` verified fail-closed (`Failed`/`DataQuality=Unavailable`) due to Windows `Win32_ProcessStartTrace` requiring Administrator elevation. |
+| **F05** | Actual per-feature verification coverage across all 43 features | **PASS** | All **43 / 43** features executed directly against extracted `c25ed30` (see table below): 42/43 achieved full expected operational outcomes under native `RemoteSigned`; `watch` verified for **safe fail-closed handling under restricted standard-user permissions** (`Failed`/`DataQuality=Unavailable`), while **privileged Administrator live ETW capture remains unverified** in this non-elevated environment. |
 | **F06** | Shared SQLite History, Baselines, Comparison, Backup & Restore preserved | **PASS** | `Test-WinCareHistoryDesktop.ps1` (26 steps PASS) + `Test-WinCareHistoryInterop.ps1` (`Passed=True`) + live `runs`/`run`/`baseline`/`compare-runs` executions. |
 | **F07** | Settings Center, Favorites (navigation-only), and Saved View Presets preserved | **PASS** | `Test-WinCarePreferencesDesktop.ps1` (`Stage=Completed`, `Reloaded=Restored`, `Grouped=True`, `UnGrouped=True`) + live `favorites`/`settings` executions. |
 
@@ -106,7 +108,7 @@
 | **Q07** | Visual UI verification across Light & Dark themes and all 7 families | **PASS** | 8 actual extracted-package screenshots (`01`–`07`, incl. `02b-context-navigation-light.png`) captured & visually inspected. |
 | **Q08** | Prior `25970bd` candidate & unrelated owner resources preserved; new durable artifacts stored separately | **PASS** | `dist\local-candidate-2.0.0-rc.2-25970bd\` intact (`6E085583...`); `.gitignore` & `my-inbox/` untouched; new artifacts in `dist\local-candidate-2.0.0-rc.2-c25ed30\`. |
 | **Q09** | Independent security & architecture review closure evidence | **PASS** | Independent read-only reviewer verified all 5 findings (1 High, 2 Medium, 2 Low) **CLOSED** with 0 blocking defects. |
-| **Q10** | No APNI implementation or unauthorized scope expansion | **PASS** | Zero APNI code; `Engine/LSDR` diff = `0` lines; `VERSION` unchanged (`2.0.0-rc.2`); no unauthorized features, push, tag, or release publication. |
+| **Q10** | No APNI implementation or unauthorized unrelated expansion has occurred | **PASS** | Zero APNI implementation, specs, collectors, or dependencies added; `Engine/LSDR` executable code unchanged from `25970bd`; `VERSION` unchanged (`2.0.0-rc.2`); no unauthorized push, tag, or release publication. |
 
 ---
 
@@ -117,8 +119,8 @@
 | **Local Standard Package Qualification** | **QUALIFIED** | Clean-clone deterministic build `c25ed30`, SHA-256 `85B5D0C2F24EB2BC6CEB541F93DD444AF8EA5B029D8FB4CB94632BD8C622DB0F`, verified under native `RemoteSigned`. |
 | **Hosted GitHub Actions CI** | **PENDING OWNER** | Local commits unpushed (`main` ahead of `origin/main`); requires Owner authorization to push and run hosted CI. |
 | **Signed / AllSigned Distribution Qualification** | **UNQUALIFIED (Owner-Gated)** | Dual-manifest session-reuse defense is unit-tested (`InModuleScope Engine`), but live Authenticode-signed packaging and `AllSigned` execution require an Owner-supplied code-signing certificate. |
-| **Elevated Live Remediation / `watch` ETW Capture** | **OS-ELEVATION GATED** | Standard-user read-only & fail-closed behavior verified; elevated live runs require an explicit Administrator test environment. |
-| **Public Release & Production Readiness** | **PENDING OWNER** | Requires Owner approval for version promotion, GitHub push/tag/release, and distribution sign-off. |
+| **Elevated Live Remediation & `watch` ETW Capture** | **UNVERIFIED (Privileged Environment)** | Safe fail-closed behavior under restricted standard-user permissions is verified (`watch` returns `Failed`/`Unavailable`, `windows-services` blocks live changes with restriction banner). Successful privileged operation under Administrator elevation has **not** been qualified. |
+| **Public Release & Versioning Readiness** | **PENDING OWNER** | Tag `v2.0.0-rc.2` already exists in repository history; do not overwrite immutable release identity. Recommend `2.0.0-rc.3` (after hosted CI) for Owner consideration; do not equate local Standard qualification with general availability. |
 
 ---
 
@@ -143,7 +145,7 @@
 | 15 | `inventory` | `Test-WinCareCandidate.ps1` + `capture-remaining-ui.ps1` | `Partial` (`03-processes-investigation-light.png`, 3,025 rows) |
 | 16 | `search` | `per-feature-policy-verification.json` (`RemoteSigned`) | `Partial` (`44232 ms`) |
 | 17 | `history` | `Test-WinCareCandidate.ps1` | `Completed` / `Partial` |
-| 18 | `watch` | `per-feature-policy-verification.json` (`RemoteSigned`) | `Failed` / `DataQuality=Unavailable` (fail-closed verified in standard-user session; `Win32_ProcessStartTrace` requires Admin) |
+| 18 | `watch` | `per-feature-policy-verification.json` (`RemoteSigned`) | **Restricted-permission safe behavior VERIFIED** (`Failed` / `DataQuality=Unavailable` / structured error, zero crash); **privileged Administrator ETW capture (`Win32_ProcessStartTrace`) NOT VERIFIED** |
 | 19 | `projects` | `Test-WinCareCandidate.ps1` | `Completed` / `Partial` |
 | 20 | `network` | `Test-WinCareCandidate.ps1` | `Completed` / `Partial` |
 | 21 | `port` | `Test-WinCareCandidate.ps1` | `Completed` (port `135`) + `Unavailable` rejection (port `0`) |

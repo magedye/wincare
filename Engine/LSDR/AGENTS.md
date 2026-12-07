@@ -1,6 +1,8 @@
-# AGENTS.md
+# AGENTS.md (Historical LSDR Engine Reference)
 
-This file provides guidance to Qoder (qoder.com) when working with code in this repository.
+> **Governance Precedence Notice:** LSDR is now the internal modular diagnostic and execution engine inside the unified **WinCare** repository. The root [../../AGENTS.md](../../AGENTS.md) is the authoritative engineering governance document for all work in this repository and supersedes conflicting standalone-LSDR statements below (including legacy references to standalone repository lifecycle, "no GUI", or file-only persistence). Retain this file solely for internal LSDR engine architecture, correlation rules (`C001`–`C010`), and legacy quarantine reference.
+
+This file provides historical guidance for working with the LSDR engine component.
 
 ## What this repository is
 

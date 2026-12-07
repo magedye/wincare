@@ -158,8 +158,12 @@
                               "failed":  0,
                               "notVerified":  0,
                               "notApplicable":  0,
-                              "q10Definition":  "No APNI implementation or unauthorized scope expansion (PASS)",
-                              "assignmentOutcome":  "COMPLETE (All 46 criteria A01-Q10 PASS; standard-user OS elevation boundaries documented per Section 38.1)"
+                              "alignedDefinitions":  {
+                                                         "A03":  "No competing manifest, diagnostic engine, database, or unnecessary configuration framework has been introduced (PASS)",
+                                                         "A07":  "Catalog validation rejects invalid definitions and unresolved references appropriately (PASS)",
+                                                         "Q10":  "No APNI implementation or unauthorized unrelated expansion has occurred (PASS)"
+                                                     },
+                              "assignmentOutcome":  "COMPLETE (All 46 criteria A01-Q10 PASS; restricted-permission vs privileged-environment distinction recorded explicitly)"
                           },
     "executionPolicyCompliance":  {
                                       "hostEffectivePolicy":  "RemoteSigned",
@@ -198,10 +202,14 @@
     "perFeatureCoverageF05":  {
                                   "totalFeatures":  43,
                                   "executedOnExtractedC25ed30":  43,
-                                  "passedStandardUser":  42,
-                                  "osElevationBoundaryVerifiedFailClosed":  [
-                                                                                "watch (Win32_ProcessStartTrace requires Administrator)"
-                                                                            ],
+                                  "operationalPassStandardUser":  42,
+                                  "restrictedPermissionSafeBehaviorVerified":  [
+                                                                                   "watch (Failed/DataQuality=Unavailable under Standard User; Win32_ProcessStartTrace requires Administrator)"
+                                                                               ],
+                                  "privilegedOperationalCaptureUnverified":  [
+                                                                                 "watch (live Administrator ETW process-start capture not qualified in standard-user run)",
+                                                                                 "windows-services (elevated service mutation not qualified on owner host)"
+                                                                             ],
                                   "evidenceSources":  [
                                                           "Test-WinCareCandidate.ps1 (19 attempts)",
                                                           "Test-WinCareDesktop.ps1 / Test-WinCarePreferencesDesktop.ps1 / Test-WinCareHistoryDesktop.ps1",
@@ -211,9 +219,9 @@
                               },
     "releaseGatesSection38_2":  {
                                     "localStandardPackage":  "QUALIFIED (c25ed30, SHA256=85B5D0C2F24EB2BC6CEB541F93DD444AF8EA5B029D8FB4CB94632BD8C622DB0F)",
-                                    "hostedGitHubActionsCI":  "PENDING_OWNER (unpushed local commits)",
-                                    "signedAllSignedDistribution":  "UNQUALIFIED_OWNER_GATED (requires Owner code-signing certificate; dual-manifest defense unit-tested)",
-                                    "elevatedLiveRemediationAndWatchEtw":  "OS_ELEVATION_GATED (standard-user boundaries verified)",
-                                    "publicReleaseAndProductionReadiness":  "PENDING_OWNER"
+                                    "hostedGitHubActionsCI":  "PENDING_OWNER (local main ahead of origin/main 5bc7547)",
+                                    "signedAllSignedDistribution":  "UNQUALIFIED_OWNER_GATED (requires Owner code-signing certificate; dual-manifest defense unit-tested only)",
+                                    "elevatedLiveRemediationAndWatchEtw":  "UNVERIFIED_PRIVILEGED_ENVIRONMENT (standard-user safe fail-closed behavior verified; elevated execution not qualified)",
+                                    "publicReleaseAndVersioning":  "PENDING_OWNER (tag v2.0.0-rc.2 already exists; recommend 2.0.0-rc.3 after hosted CI; do not overwrite immutable release identity)"
                                 }
 }

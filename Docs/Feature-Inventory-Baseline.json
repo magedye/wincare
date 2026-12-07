@@ -337,7 +337,7 @@
                          "ColumnTemplate":  "EventTimelines",
                          "AccessPath":  "Desktop+CLI",
                          "SafetyClass":  "ReadOnly",
-                         "OperationalRestrictions":  "Read-only observation; no system mutations.",
+                         "OperationalRestrictions":  "Read-only observation; Windows Win32_ProcessStartTrace ETW capture requires Administrator privileges (fails closed as Unavailable in standard-user sessions).",
                          "EvidenceAndPersistence":  "Shared SQLite history + ShareSafe export",
                          "FinalDisposition":  "Preserved and Enhanced",
                          "Description":  "Observe future process starts for a bounded interval. Observation ends automatically."
