@@ -56,18 +56,18 @@ function Get-ApniOwnershipSnapshot {
             $p=if($processes.ContainsKey($pid)){$processes[$pid]}else{$null}
             $sockets.Add([pscustomobject]@{Protocol='TCP';LocalAddress=[string]$c.LocalAddress;LocalPort=[int]$c.LocalPort;RemoteAddress=[string]$c.RemoteAddress;RemotePort=[int]$c.RemotePort;OwningProcess=$pid;ProcessName=if($p){$p.ProcessName}else{"PID $pid"};ExecutablePath=if($p){$p.ExecutablePath}else{$null};ProcessCreationUtc=if($p){$p.ProcessCreationUtc}else{$null};SocketCreationUtc=$null;ServiceNames=@()})
         }
-    }catch{}
+    }catch{Write-Verbose 'APNI TCP ownership snapshot collector encountered a partial provider failure.'}
     try {
         foreach($u in @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue)){
             $pid=[int]$u.OwningProcess
             $p=if($processes.ContainsKey($pid)){$processes[$pid]}else{$null}
             $sockets.Add([pscustomobject]@{Protocol='UDP';LocalAddress=[string]$u.LocalAddress;LocalPort=[int]$u.LocalPort;RemoteAddress='';RemotePort=0;OwningProcess=$pid;ProcessName=if($p){$p.ProcessName}else{"PID $pid"};ExecutablePath=if($p){$p.ExecutablePath}else{$null};ProcessCreationUtc=if($p){$p.ProcessCreationUtc}else{$null};SocketCreationUtc=$null;ServiceNames=@()})
         }
-    }catch{}
+    }catch{Write-Verbose 'APNI UDP ownership snapshot collector encountered a partial provider failure.'}
     [pscustomobject]@{ObservedAtUtc=$ObservedAtUtc;Sockets=@($sockets.ToArray())}
 }
 
-function Start-ApniObservation {
+function Invoke-ApniObservation {
     [CmdletBinding()]
     param([ValidateRange(1,300)][int]$DurationSeconds=5,[string]$Objective='AutomaticDiscovery',[AllowNull()][object]$Target=$null)
     $started=[datetime]::UtcNow
@@ -99,4 +99,4 @@ function Start-ApniObservation {
     }
 }
 
-Export-ModuleMember -Function Get-ApniProviderCapability,Get-ApniOwnershipSnapshot,Start-ApniObservation
+Export-ModuleMember -Function Get-ApniProviderCapability,Get-ApniOwnershipSnapshot,Invoke-ApniObservation

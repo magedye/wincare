@@ -190,7 +190,7 @@ function Get-WIInspectorResult {
         $records=@($context.Records);$network=$records;foreach($row in @($context.Coverage)){$coverage.Add($row)}
     }
     elseif($View -eq 'Apni') {
-        $observation=Start-ApniObservation -DurationSeconds ([Math]::Min([Math]::Max($Seconds,1),5)) -Objective 'AutomaticDiscovery'
+        $observation=Invoke-ApniObservation -DurationSeconds ([Math]::Min([Math]::Max($Seconds,1),5)) -Objective 'AutomaticDiscovery'
         $records=@([pscustomobject]@{Kind='ApniObservation';Id=$observation.ObservationId;Name='APNI bounded observation';Source='APNI.LocalObservation';ObservedAt=$observation.CollectorStartUtc;State=$observation.MeasurementStatus;Detail=$observation.Provider.Limitation;Evidence=$observation})
         $coverage.Add([pscustomobject]@{Source='APNI.Provider';Status=if($observation.Provider.LiveProcessByteMeasurement){'Complete'}elseif($observation.Provider.State -eq 'Restricted'){'Partial'}else{'Unavailable'};Count=if($observation.Provider.LiveProcessByteMeasurement){1}else{0};Reason=$observation.Provider.Reason;Message=$observation.Provider.Limitation;Limitations=$observation.KnownExclusions})
     }
