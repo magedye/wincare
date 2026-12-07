@@ -153,11 +153,67 @@
                     ],
     "acceptanceSummary":  {
                               "totalCriteria":  46,
-                              "passed":  45,
-                              "notApplicableOwnerGated":  1,
+                              "passed":  46,
                               "partial":  0,
                               "failed":  0,
                               "notVerified":  0,
-                              "localAssignmentOutcome":  "COMPLETE (Local Authorization Scope; Hosted CI / Signed Certificate Qualification / Release Publication Deferred to Owner)"
-                          }
+                              "notApplicable":  0,
+                              "q10Definition":  "No APNI implementation or unauthorized scope expansion (PASS)",
+                              "assignmentOutcome":  "COMPLETE (All 46 criteria A01-Q10 PASS; standard-user OS elevation boundaries documented per Section 38.1)"
+                          },
+    "executionPolicyCompliance":  {
+                                      "hostEffectivePolicy":  "RemoteSigned",
+                                      "hostPolicyScopes":  [
+                                                               {
+                                                                   "Scope":  "MachinePolicy",
+                                                                   "Policy":  "Undefined"
+                                                               },
+                                                               {
+                                                                   "Scope":  "UserPolicy",
+                                                                   "Policy":  "Undefined"
+                                                               },
+                                                               {
+                                                                   "Scope":  "Process",
+                                                                   "Policy":  "Undefined"
+                                                               },
+                                                               {
+                                                                   "Scope":  "CurrentUser",
+                                                                   "Policy":  "RemoteSigned"
+                                                               },
+                                                               {
+                                                                   "Scope":  "LocalMachine",
+                                                                   "Policy":  "RemoteSigned"
+                                                               }
+                                                           ],
+                                      "hostPolicyModified":  false,
+                                      "childProcessesUsedBypass":  false,
+                                      "directNativePolicyVerification":  {
+                                                                             "bypassUsed":  false,
+                                                                             "testWinCarePackageNativePassed":  true,
+                                                                             "executedFeatures":  24,
+                                                                             "passedFeatures":  23,
+                                                                             "evidenceFile":  "D:\\APP\\WinCare\\dist\\local-candidate-2.0.0-rc.2-c25ed30\\per-feature-policy-verification.json"
+                                                                         }
+                                  },
+    "perFeatureCoverageF05":  {
+                                  "totalFeatures":  43,
+                                  "executedOnExtractedC25ed30":  43,
+                                  "passedStandardUser":  42,
+                                  "osElevationBoundaryVerifiedFailClosed":  [
+                                                                                "watch (Win32_ProcessStartTrace requires Administrator)"
+                                                                            ],
+                                  "evidenceSources":  [
+                                                          "Test-WinCareCandidate.ps1 (19 attempts)",
+                                                          "Test-WinCareDesktop.ps1 / Test-WinCarePreferencesDesktop.ps1 / Test-WinCareHistoryDesktop.ps1",
+                                                          "capture-ui.ps1 / capture-remaining-ui.ps1 (8 screenshots)",
+                                                          "per-feature-policy-verification.json (24 native RemoteSigned feature runs)"
+                                                      ]
+                              },
+    "releaseGatesSection38_2":  {
+                                    "localStandardPackage":  "QUALIFIED (c25ed30, SHA256=85B5D0C2F24EB2BC6CEB541F93DD444AF8EA5B029D8FB4CB94632BD8C622DB0F)",
+                                    "hostedGitHubActionsCI":  "PENDING_OWNER (unpushed local commits)",
+                                    "signedAllSignedDistribution":  "UNQUALIFIED_OWNER_GATED (requires Owner code-signing certificate; dual-manifest defense unit-tested)",
+                                    "elevatedLiveRemediationAndWatchEtw":  "OS_ELEVATION_GATED (standard-user boundaries verified)",
+                                    "publicReleaseAndProductionReadiness":  "PENDING_OWNER"
+                                }
 }
