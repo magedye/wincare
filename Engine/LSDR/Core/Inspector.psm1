@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 Set-StrictMode -Version Latest
-foreach($name in @('InspectorCommon','InspectorRedaction','InspectorContracts','InspectorInventory','InspectorAnalysis','InspectorHistory','InspectorServiceAnalysis','InspectorProjects','InspectorNetwork')) {
+foreach($name in @('InspectorCommon','InspectorRedaction','InspectorContracts','InspectorInventory','InspectorAnalysis','InspectorHistory','InspectorServiceAnalysis','InspectorProjects','InspectorNetwork','ApniObservation')) {
     Import-Module (Join-Path $PSScriptRoot ($name+'.psm1')) -DisableNameChecking -ErrorAction Stop
 }
 
@@ -61,7 +61,7 @@ function Get-WICommandInspection {
 function Get-WIInspectorResult {
     [CmdletBinding()]
     param(
-        [ValidateSet('Dashboard','Scan','Search','Port','History','Projects','Readiness','Resources','Network','Compare','Watch','Inspect','Srum')][string]$View='Scan',
+        [ValidateSet('Dashboard','Scan','Search','Port','History','Projects','Readiness','Resources','Network','Apni','Compare','Watch','Inspect','Srum')][string]$View='Scan',
         [ValidateSet('Quick','Standard','Full','Deep','Custom')][string]$Profile='Quick',[string]$Query,[ValidateRange(1,65535)][int]$Port=1234,
         [ValidateSet('Processes','Startup','ScheduledTasks','Services','TCP','UDP','DNS','DoH','Applications')][string[]]$Sources = @(),
         [string[]]$ProjectRoots=@(),[string]$Window='Last30Minutes',[Nullable[datetime]]$StartUtc=$null,[Nullable[datetime]]$EndUtc=$null,
@@ -188,6 +188,11 @@ function Get-WIInspectorResult {
     elseif($View -eq 'Network') {
         $context=Get-WINetworkContext -ProbeHost $ProbeHost -ProbePort $ProbePort
         $records=@($context.Records);$network=$records;foreach($row in @($context.Coverage)){$coverage.Add($row)}
+    }
+    elseif($View -eq 'Apni') {
+        $observation=Start-ApniObservation -DurationSeconds ([Math]::Min([Math]::Max($Seconds,1),5)) -Objective 'AutomaticDiscovery'
+        $records=@([pscustomobject]@{Kind='ApniObservation';Id=$observation.ObservationId;Name='APNI bounded observation';Source='APNI.LocalObservation';ObservedAt=$observation.CollectorStartUtc;State=$observation.MeasurementStatus;Detail=$observation.Provider.Limitation;Evidence=$observation})
+        $coverage.Add([pscustomobject]@{Source='APNI.Provider';Status=if($observation.Provider.LiveProcessByteMeasurement){'Complete'}elseif($observation.Provider.State -eq 'Restricted'){'Partial'}else{'Unavailable'};Count=if($observation.Provider.LiveProcessByteMeasurement){1}else{0};Reason=$observation.Provider.Reason;Message=$observation.Provider.Limitation;Limitations=$observation.KnownExclusions})
     }
     elseif($View -eq 'Resources') {
         $resources=Get-WIProcessResources -Seconds ([Math]::Min($Seconds,30))

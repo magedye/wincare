@@ -17,7 +17,7 @@ LSDR remediation require their own explicit tools. JSON is the default nonintera
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu','Dashboard','Scan','Search','Port','History','Projects','Readiness','Resources','Network','Compare','Report','Watch','Inspect','Srum','Package','SelfTest')][string]$Mode='Menu',
+    [ValidateSet('Menu','Dashboard','Scan','Search','Port','History','Projects','Readiness','Resources','Network','Apni','Compare','Report','Watch','Inspect','Srum','Package','SelfTest')][string]$Mode='Menu',
     [ValidateSet('Quick','Standard','Full','Deep','Custom')][string]$Profile='Quick',[string]$Query,[ValidateRange(1,65535)][int]$Port=1234,
     [string[]]$ProjectRoots=@(),[ValidateSet('Last5Minutes','Last30Minutes','LastHour','Last24Hours','Last7Days','Boot','Logon','Custom')][string]$Window='Last30Minutes',
     [Nullable[datetime]]$StartUtc=$null,[Nullable[datetime]]$EndUtc=$null,[ValidateRange(100,10000)][int]$MaxEvents=2000,

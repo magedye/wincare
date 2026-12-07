@@ -366,7 +366,7 @@ function Invoke-WinCareInspector {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$EngineRoot,[Parameter(Mandatory)][hashtable]$Arguments,[switch]$AllowSessionReuse)
     $mode = [string]$Arguments.Mode
-    if ($mode -notin @('Readiness','Resources','Scan','Search','History','Watch','Projects','Network','Srum','Compare','Report','Port','Inspect')) {
+    if ($mode -notin @('Readiness','Resources','Scan','Search','History','Watch','Projects','Network','Apni','Srum','Compare','Report','Port','Inspect')) {
         throw 'Unsupported Inspector request.'
     }
     $proof = Confirm-WinCareEngine -EngineRoot $EngineRoot -AllowSessionReuse:$AllowSessionReuse
