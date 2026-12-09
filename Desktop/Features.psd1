@@ -363,13 +363,6 @@
             Actions=@('Collect','Export','PreviewAction','PreviewPurge')
             Description='Review the cross-month audit chain, verified results and active recovery records.'
         }
-        @{
-            Id='apni-investigation'; Name='APNI investigation'; Group='Network & Usage'; Family='InvestigationExplorer'; Route='Apni'; Input='None'; Seconds=300
-            PrimaryActionLabel='Start bounded observation'; SafetyClass='ReadOnly'; SupportsExport=$true; SupportsHistory=$true; ColumnTemplate='NetworkTopology'
-            Components=@('SummaryCards','ContextBanner','FilterToolbar','ResultsGrid','EvidenceInspector','ExportPanel')
-            Actions=@('Collect','Export')
-            Description='Run a bounded observation and inspect provider, ownership, coverage, and live process-byte measurement status. Live rankings remain unavailable until a verified byte provider is demonstrated.'
-        }
     )
     Settings = @{
         HistoryData = @(
