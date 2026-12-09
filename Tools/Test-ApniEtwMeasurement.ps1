@@ -186,7 +186,7 @@ function Add-Warning {
 function Record-Command {
     param(
         [string]$Command,
-        [string[]]$Args,
+        [string[]]$CommandArgs,
         [int]$ExitCode,
         [string]$Stdout,
         [string]$Stderr,
@@ -195,7 +195,7 @@ function Record-Command {
     $record = [pscustomobject]@{
         TimeUtc     = [datetime]::UtcNow.ToString('o')
         Command     = $Command
-        Args        = ($Args -join ' ')
+        Args        = ($CommandArgs -join ' ')
         ExitCode    = $ExitCode
         Stdout      = $Stdout
         Stderr      = $Stderr
@@ -208,16 +208,16 @@ function Record-Command {
 function Run-Cmd {
     param(
         [string]$Command,
-        [string[]]$Args,
+        [string[]]$CommandArgs,
         [string]$Purpose,
         [switch]$IgnoreExitCode
     )
-    $cmdLine = $Command + ' ' + ($Args -join ' ')
+    $cmdLine = $Command + ' ' + ($CommandArgs -join ' ')
     $start = [Diagnostics.Stopwatch]::StartNew()
     $exitCode = -1
     $combinedOutput = ''
     try {
-        $output = & $Command $Args 2>&1
+        $output = & $Command $CommandArgs 2>&1
         $exitCode = $LASTEXITCODE
         if ($output) {
             $combinedOutput = ($output -join [Environment]::NewLine)
@@ -227,9 +227,7 @@ function Run-Cmd {
         $combinedOutput = $_.Exception.Message
     }
     $start.Stop()
-    # Store all output (stdout+stderr merged) in Stdout; Stderr left empty for native commands
-    # since 2>&1 merges them. Exit code is the authoritative success indicator.
-    Record-Command -Command $Command -Args $Args -ExitCode $exitCode -Stdout $combinedOutput -Stderr '' -Purpose $Purpose
+    Record-Command -Command $Command -CommandArgs $CommandArgs -ExitCode $exitCode -Stdout $combinedOutput -Stderr '' -Purpose $Purpose
     if (-not $IgnoreExitCode -and $exitCode -ne 0) {
         Add-Error ('Command failed (' + $exitCode + '): ' + $cmdLine + ' | output: ' + $combinedOutput)
     }
@@ -242,7 +240,7 @@ function Remove-ApniEtwSession {
     $stopped = $false
     $deleted = $false
     try {
-        $r = Run-Cmd -Command 'logman' -Args @('stop', $Name) -Purpose ('Stop ETW session ' + $Name) -IgnoreExitCode
+        $r = Run-Cmd -Command 'logman' -CommandArgs @('stop', $Name) -Purpose ('Stop ETW session ' + $Name) -IgnoreExitCode
         if ($r.ExitCode -eq 0) { $stopped = $true }
         else { Add-Warning ('logman stop for ' + $Name + ' returned ' + $r.ExitCode + ' (session may already be stopped).') }
     } catch {
@@ -250,7 +248,7 @@ function Remove-ApniEtwSession {
     }
 
     try {
-        $r = Run-Cmd -Command 'logman' -Args @('delete', $Name) -Purpose ('Delete ETW session ' + $Name) -IgnoreExitCode
+        $r = Run-Cmd -Command 'logman' -CommandArgs @('delete', $Name) -Purpose ('Delete ETW session ' + $Name) -IgnoreExitCode
         if ($r.ExitCode -eq 0) { $deleted = $true }
         else { Add-Warning ('logman delete for ' + $Name + ' returned ' + $r.ExitCode + '.') }
     } catch {
@@ -260,7 +258,7 @@ function Remove-ApniEtwSession {
     # Verify session absence
     $sessionAbsent = $false
     try {
-        $r = Run-Cmd -Command 'logman' -Args @('query', $Name) -Purpose ('Verify session absence ' + $Name) -IgnoreExitCode
+        $r = Run-Cmd -Command 'logman' -CommandArgs @('query', $Name) -Purpose ('Verify session absence ' + $Name) -IgnoreExitCode
         # logman query returns non-zero when session not found
         $sessionAbsent = ($r.ExitCode -ne 0)
     } catch {
@@ -818,7 +816,7 @@ Remove-ApniEtwSession -Name $script:SessionName
 # No -pts, no -mode clock (those are invalid/unsupported).
 $createArgs = @('create', 'trace', '-name', $script:SessionName, '-o', $script:EtlFile, '-max', '50', '-bs', '16', '-nb', '4')
 Write-Log ('Creating ETW session: logman ' + ($createArgs -join ' '))
-$r = Run-Cmd -Command 'logman' -Args $createArgs -Purpose ('Create ETW trace session ' + $script:SessionName)
+$r = Run-Cmd -Command 'logman' -CommandArgs $createArgs -Purpose ('Create ETW trace session ' + $script:SessionName)
 if ($r.ExitCode -ne 0) {
     Add-Error 'logman create trace failed. Output: ' + $r.Stdout + ' Stderr: ' + $r.Stderr
     Remove-ApniEtwSession -Name $script:SessionName
