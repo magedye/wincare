@@ -38,6 +38,9 @@ function Get-WinCareThemeTokens {
     $resolved = Get-WinCareResolvedThemeName -ThemePreference $ThemePreference
     $baseFont = switch ($FontSize) { 'Small' { 12 } 'Large' { 15 } default { 13 } }
     $titleFont = $baseFont + 9
+    $captionFont = [Math]::Max(10, $baseFont - 2)
+    $metricFont = $baseFont + 5
+    $brandFont = $baseFont + 6
     $rowHeight = switch ($Density) { 'Compact' { 24 } 'Spacious' { 34 } default { 28 } }
     $padY = switch ($Density) { 'Compact' { 3 } 'Spacious' { 8 } default { 5 } }
 
@@ -46,6 +49,9 @@ function Get-WinCareThemeTokens {
             ResolvedTheme     = 'Dark'
             BaseFontSize      = $baseFont
             TitleFontSize     = $titleFont
+            CaptionFontSize   = $captionFont
+            MetricFontSize    = $metricFont
+            BrandFontSize     = $brandFont
             RowHeight         = $rowHeight
             ControlPadY       = $padY
             WindowBg          = '#0F172A'
@@ -120,6 +126,9 @@ function Get-WinCareThemeTokens {
         ResolvedTheme     = 'Light'
         BaseFontSize      = $baseFont
         TitleFontSize     = $titleFont
+        CaptionFontSize   = $captionFont
+        MetricFontSize    = $metricFont
+        BrandFontSize     = $brandFont
         RowHeight         = $rowHeight
         ControlPadY       = $padY
         WindowBg          = '#F3F6FA'
@@ -207,7 +216,17 @@ function Apply-WinCareThemeToWindow {
     }
     $res['FontSize.Base'] = [double]$Tokens.BaseFontSize
     $res['FontSize.Title'] = [double]$Tokens.TitleFontSize
+    $res['FontSize.Caption'] = [double]$Tokens.CaptionFontSize
+    $res['FontSize.Metric'] = [double]$Tokens.MetricFontSize
+    $res['FontSize.Brand'] = [double]$Tokens.BrandFontSize
     $res['Grid.RowHeight'] = [double]$Tokens.RowHeight
+    $padY = [double]$Tokens.ControlPadY
+    $res['Control.PaddingButton'] = [System.Windows.Thickness]::new(8, $padY, 8, $padY)
+    $res['Control.PaddingText'] = [System.Windows.Thickness]::new(5, $padY, 5, $padY)
+    $res['Control.PaddingCombo'] = [System.Windows.Thickness]::new(7, $padY, 24, $padY)
+    $res['Control.PaddingNavigation'] = [System.Windows.Thickness]::new(8, $padY, 8, $padY)
+    $res['Grid.PaddingHeader'] = [System.Windows.Thickness]::new(9, $padY, 9, $padY)
+    $res['Grid.PaddingCell'] = [System.Windows.Thickness]::new(7, $padY, 0, $padY)
     $Window.FontSize = [double]$Tokens.BaseFontSize
     $Window.Background = $res['Brush.WindowBg']
     $Window.Foreground = $res['Brush.TextPrimary']

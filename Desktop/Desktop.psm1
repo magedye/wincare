@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
 .SYNOPSIS
     WinCare Desktop Shell - Modern WPF UI with Light/Dark/System themes,
@@ -33,7 +33,7 @@ function New-WinCareWindow {
     [xml]$layout = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCare" Width="1240" Height="800" MinWidth="880" MinHeight="620"
+      Title="WinCare" Width="1024" Height="640" MinWidth="640" MinHeight="440"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13">
   <Window.Resources>
     <Style TargetType="{x:Type DataGridColumnHeader}">
@@ -138,7 +138,7 @@ function New-WinCareWindow {
                           <ColumnDefinition Width="*"/>
                           <ColumnDefinition Width="22"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="1" Text="&#x25BE;" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11"/>
+                        <TextBlock Grid.Column="1" Text="&#x25BE;" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" FontSize="{DynamicResource FontSize.Caption}"/>
                       </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -202,7 +202,7 @@ function New-WinCareWindow {
   </Window.Resources>
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition x:Name="SidebarCol" Width="256" MinWidth="195" MaxWidth="380"/>
+      <ColumnDefinition x:Name="SidebarCol" Width="0.22*" MinWidth="150" MaxWidth="380"/>
       <ColumnDefinition Width="4"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
@@ -212,10 +212,10 @@ function New-WinCareWindow {
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
           <DockPanel>
-            <Button x:Name="ThemeQuickToggle" DockPanel.Dock="Right" Content="Theme" Padding="8,2" FontSize="11" ToolTip="Cycle Light / Dark / System theme"/>
-            <TextBlock Text="WinCare" Foreground="White" FontSize="24" FontWeight="SemiBold"/>
+            <Button x:Name="ThemeQuickToggle" DockPanel.Dock="Right" Content="Theme" Padding="8,2" FontSize="{DynamicResource FontSize.Caption}" ToolTip="Cycle Light / Dark / System theme"/>
+            <TextBlock Text="WinCare" Foreground="White" FontSize="{DynamicResource FontSize.Brand}" FontWeight="SemiBold"/>
           </DockPanel>
-          <TextBlock x:Name="SubtitleText" Text="Windows diagnostics &amp; governed management" Foreground="{DynamicResource Brush.SidebarMutedText}" FontSize="11" Margin="0,1,0,8"/>
+          <TextBlock x:Name="SubtitleText" Text="Windows diagnostics &amp; governed management" Foreground="{DynamicResource Brush.SidebarMutedText}" FontSize="{DynamicResource FontSize.Caption}" Margin="0,1,0,8"/>
           <DockPanel>
             <Button x:Name="ClearNavSearch" DockPanel.Dock="Right" Content="&#x2715;" Width="26" Height="27" Padding="0" Margin="4,0,0,0" Visibility="Collapsed" ToolTip="Clear feature filter"/>
             <TextBox x:Name="NavSearch" Height="27" Padding="6,3" VerticalContentAlignment="Center" AutomationProperties.Name="Search navigation features" ToolTip="Search features by name, category, or purpose"/>
@@ -223,8 +223,8 @@ function New-WinCareWindow {
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-          <TextBlock x:Name="PrivilegeBadge" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,2"/>
-          <TextBlock x:Name="Version" Foreground="#93C5FD" FontSize="11"/>
+          <TextBlock x:Name="PrivilegeBadge" Foreground="#CBD5E1" FontSize="{DynamicResource FontSize.Caption}" Margin="0,0,0,2"/>
+          <TextBlock x:Name="Version" Foreground="#93C5FD" FontSize="{DynamicResource FontSize.Caption}"/>
         </StackPanel>
 
         <ListBox x:Name="Navigation" DisplayMemberPath="DisplayTitle" AutomationProperties.Name="Features"
@@ -265,7 +265,7 @@ function New-WinCareWindow {
                       <ControlTemplate TargetType="{x:Type GroupItem}">
                         <Expander IsExpanded="True" Foreground="#93C5FD" Margin="0,4,0,2">
                           <Expander.Header>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" Foreground="#93C5FD"/>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Caption}" Foreground="#93C5FD"/>
                           </Expander.Header>
                           <ItemsPresenter Margin="4,2,0,2"/>
                         </Expander>
@@ -285,15 +285,20 @@ function New-WinCareWindow {
     <!-- Main Workspace -->
     <Grid Grid.Column="2" Margin="18,14">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*" MinHeight="160"/>
-        <RowDefinition Height="5"/>
-        <RowDefinition x:Name="EvidenceRow" Height="148" MinHeight="72"/>
+        <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
+      <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*" MinHeight="100"/>
+            <RowDefinition Height="5"/>
+            <RowDefinition x:Name="EvidenceRow" Height="*" MinHeight="72"/>
+          </Grid.RowDefinitions>
 
       <!-- Header + Pin Favorite + Quick Banners -->
       <StackPanel Grid.Row="0">
@@ -305,28 +310,28 @@ function New-WinCareWindow {
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock x:Name="Heading" FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" VerticalAlignment="Center"/>
             <Border x:Name="FamilyBadge" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="FamilyBadgeText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}"/>
+              <TextBlock x:Name="FamilyBadgeText" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}"/>
             </Border>
             <Border x:Name="SafetyBadge" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.BannerInfoBorder}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="SafetyBadgeText" FontSize="11" Foreground="{DynamicResource Brush.BannerInfoFg}"/>
+              <TextBlock x:Name="SafetyBadgeText" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.BannerInfoFg}"/>
             </Border>
           </StackPanel>
         </DockPanel>
         <TextBlock x:Name="Description" Margin="0,3,0,8" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"/>
 
         <Border x:Name="PrivilegeBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerWarnBg}" BorderBrush="{DynamicResource Brush.BannerWarnBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
-          <TextBlock x:Name="PrivilegeBannerText" Foreground="{DynamicResource Brush.BannerWarnFg}" TextWrapping="Wrap" FontSize="12"/>
+          <TextBlock x:Name="PrivilegeBannerText" Foreground="{DynamicResource Brush.BannerWarnFg}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Base}"/>
         </Border>
         <Border x:Name="HistoricalBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.BannerInfoBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
-          <TextBlock x:Name="HistoricalBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12"/>
+          <TextBlock x:Name="HistoricalBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Base}"/>
         </Border>
         <Border x:Name="ContextBanner" Visibility="Collapsed" Background="{DynamicResource Brush.BannerInfoBg}" BorderBrush="{DynamicResource Brush.FocusBorder}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,0,0,6">
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-              <Button x:Name="ReturnContextBtn" Content="&#x2190; Return" Padding="8,2" FontSize="11" Margin="0,0,5,0" ToolTip="Return to the previous view and restore its filter"/>
-              <Button x:Name="ClearContextBtn" Content="&#x2715;" Padding="6,2" FontSize="11" ToolTip="Dismiss navigation context"/>
+              <Button x:Name="ReturnContextBtn" Content="&#x2190; Return" Padding="8,2" FontSize="{DynamicResource FontSize.Caption}" Margin="0,0,5,0" ToolTip="Return to the previous view and restore its filter"/>
+              <Button x:Name="ClearContextBtn" Content="&#x2715;" Padding="6,2" FontSize="{DynamicResource FontSize.Caption}" ToolTip="Dismiss navigation context"/>
             </StackPanel>
-            <TextBlock x:Name="ContextBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ContextBannerText" Foreground="{DynamicResource Brush.BannerInfoFg}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Base}" VerticalAlignment="Center"/>
           </DockPanel>
         </Border>
       </StackPanel>
@@ -338,9 +343,9 @@ function New-WinCareWindow {
             <StackPanel>
               <Border x:Name="Card0Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
               <StackPanel Margin="10,6,10,7">
-                <TextBlock x:Name="Card0Label" Text="Records" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-                <TextBlock x:Name="Card0Value" Text="--" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                <TextBlock x:Name="Card0Sub" Text="Not scanned yet" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock x:Name="Card0Label" Text="Records" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card0Value" Text="--" FontSize="{DynamicResource FontSize.Metric}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card0Sub" Text="Not scanned yet" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -348,9 +353,9 @@ function New-WinCareWindow {
             <StackPanel>
               <Border x:Name="Card1Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
               <StackPanel Margin="10,6,10,7">
-                <TextBlock x:Name="Card1Label" Text="Findings / Alerts" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-                <TextBlock x:Name="Card1Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                <TextBlock x:Name="Card1Sub" Text="Collect evidence first" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock x:Name="Card1Label" Text="Findings / Alerts" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card1Value" Text="Not scanned" FontSize="{DynamicResource FontSize.Metric}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card1Sub" Text="Collect evidence first" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -358,9 +363,9 @@ function New-WinCareWindow {
             <StackPanel>
               <Border x:Name="Card2Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
               <StackPanel Margin="10,6,10,7">
-                <TextBlock x:Name="Card2Label" Text="Coverage" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-                <TextBlock x:Name="Card2Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                <TextBlock x:Name="Card2Sub" Text="No sources queried" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock x:Name="Card2Label" Text="Coverage" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card2Value" Text="Not scanned" FontSize="{DynamicResource FontSize.Metric}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card2Sub" Text="No sources queried" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -368,9 +373,9 @@ function New-WinCareWindow {
             <StackPanel>
               <Border x:Name="Card3Accent" Height="3" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.CardBorder}"/>
               <StackPanel Margin="10,6,10,7">
-                <TextBlock x:Name="Card3Label" Text="Observation State" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"/>
-                <TextBlock x:Name="Card3Value" Text="Not scanned" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                <TextBlock x:Name="Card3Sub" Text="Select Collect to begin" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock x:Name="Card3Label" Text="Observation State" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                <TextBlock x:Name="Card3Value" Text="Not scanned" FontSize="{DynamicResource FontSize.Metric}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                <TextBlock x:Name="Card3Sub" Text="Select Collect to begin" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -379,7 +384,7 @@ function New-WinCareWindow {
         <!-- Guided Dashboard Workflow Bar (Visible on Dashboard; navigation-only, no auto-scans) -->
         <Border x:Name="DashboardQuickBar" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
           <StackPanel>
-            <TextBlock Text="Guided Workflow: Understand &#x2192; Diagnose &#x2192; Investigate &#x2192; Review Evidence &#x2192; Decide &#x2192; Act &#x2192; Verify &#x2192; Compare" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6"/>
+            <TextBlock Text="Guided Workflow: Understand &#x2192; Diagnose &#x2192; Investigate &#x2192; Review Evidence &#x2192; Decide &#x2192; Act &#x2192; Verify &#x2192; Compare" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6"/>
             <WrapPanel>
               <Button x:Name="QuickReadiness" Content="1. Readiness" Padding="10,4" Margin="0,0,6,3" ToolTip="Check host permissions and evidence coverage"/>
               <Button x:Name="QuickSystem" Content="2. System health" Padding="10,4" Margin="0,0,6,3" ToolTip="Inspect Windows build, memory, and local disks"/>
@@ -407,14 +412,14 @@ function New-WinCareWindow {
             <ColumnDefinition x:Name="OtherInputCol" Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Grid.Column="0">
-            <TextBlock x:Name="InputLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="11"/>
+            <TextBlock x:Name="InputLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="{DynamicResource FontSize.Caption}"/>
             <DockPanel Margin="0,2,0,3">
               <Button x:Name="Browse" DockPanel.Dock="Right" Content="Browse..." Margin="6,0,0,0" Padding="9,2"/>
               <TextBox x:Name="Input" AutomationProperties.Name="Request input" Padding="5,2"/>
             </DockPanel>
           </StackPanel>
-          <StackPanel x:Name="OtherInputPanel" Grid.Column="2" MinWidth="260">
-            <TextBlock x:Name="OtherLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="11"/>
+          <StackPanel x:Name="OtherInputPanel" Grid.Column="2" MinWidth="180">
+            <TextBlock x:Name="OtherLabel" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="{DynamicResource FontSize.Caption}"/>
             <DockPanel Margin="0,2,0,3">
               <Button x:Name="BrowseOther" DockPanel.Dock="Right" Content="Browse..." AutomationProperties.Name="Browse for after snapshot" Margin="6,0,0,0" Padding="9,2"/>
               <TextBox x:Name="Other" AutomationProperties.Name="Second request input" Padding="5,2"/>
@@ -426,47 +431,48 @@ function New-WinCareWindow {
 
         <!-- Dedicated Interactive Settings Center Panel (Visible on Settings route) -->
         <Border x:Name="SettingsPanel" Visibility="Collapsed" Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
+          <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
             <TextBlock Text="WinCare Preferences (Applied immediately; separated from trusted policies and approvals)" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6"/>
             <WrapPanel>
               <StackPanel Margin="0,0,12,4">
-                <TextBlock Text="Theme" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Theme" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetTheme" Width="110"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Font size" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Font size" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetFontSize" Width="105"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Density" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Density" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetDensity" Width="115"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Startup page" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Startup page" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetStartupPage" Width="130"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Time format" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Time format" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetTimeFormat" Width="95"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Default health profile" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Default health profile" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetHealthProfile" Width="105"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Export format" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Export format" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetExportFormat" Width="95"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Retention (days)" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Retention (days)" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <TextBox x:Name="SetRetentionDays" Width="80" Padding="4,2"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Default view mode" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Default view mode" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <ComboBox x:Name="SetViewMode" Width="105" AutomationProperties.Name="Default view mode"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,6">
-                <TextBlock Text="Max display rows" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}"/>
+                <TextBlock Text="Max display rows" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"/>
                 <TextBox x:Name="SetMaxRows" Width="80" Padding="4,2" AutomationProperties.Name="Maximum display rows"/>
               </StackPanel>
             </WrapPanel>
@@ -484,6 +490,7 @@ function New-WinCareWindow {
               <Button x:Name="ImportSettingsBtn" Content="&#x2B06; Import settings" Padding="10,4"/>
             </WrapPanel>
           </StackPanel>
+          </ScrollViewer>
         </Border>
 
         <!-- Dedicated History & Data Management Action Bar -->
@@ -513,17 +520,19 @@ function New-WinCareWindow {
         </WrapPanel>
 
         <!-- Unified Results Toolbar -->
-        <DockPanel Margin="0,2,0,6">
+        <WrapPanel Margin="0,2,0,6">
           <Button x:Name="Collect" Content="&#x25B6; _Collect" MinWidth="104" Height="30" Margin="0,0,6,0" Padding="10,2" FontWeight="SemiBold"/>
           <Button x:Name="Cancel" Content="&#x23F9; Ca_ncel" MinWidth="84" Height="30" Margin="0,0,8,0" Padding="8,2" IsEnabled="False"/>
           <ComboBox x:Name="Kinds" AutomationProperties.Name="Result kind" Width="128" Height="28" Margin="0,0,6,0"/>
           <ComboBox x:Name="ViewMode" AutomationProperties.Name="View mode" Width="100" Height="28" Margin="0,0,6,0"/>
           <CheckBox x:Name="GroupRows" Content="Group" VerticalAlignment="Center" Margin="2,0,8,0" Foreground="{DynamicResource Brush.TextSecondary}" ToolTip="Group rows by Kind / Category"/>
-          <Button x:Name="ResetViewBtn" DockPanel.Dock="Right" Content="Reset view" Height="28" Padding="8,2" Margin="6,0,0,0"/>
-          <Button x:Name="SavePresetBtn" DockPanel.Dock="Right" Content="&#x2605; Save preset" Height="28" Padding="8,2" Margin="6,0,0,0"/>
-          <TextBlock Text="Filter" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
-          <TextBox x:Name="Filter" AutomationProperties.Name="Filter results" Height="28" VerticalContentAlignment="Center" Padding="5,2"/>
-        </DockPanel>
+          <Button x:Name="ResetViewBtn" Content="Reset view" Height="28" Padding="8,2" Margin="6,0,0,0"/>
+          <Button x:Name="SavePresetBtn" Content="&#x2605; Save preset" Height="28" Padding="8,2" Margin="6,0,0,0"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="Filter" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource Brush.TextSecondary}"/>
+            <TextBox x:Name="Filter" AutomationProperties.Name="Filter results" Width="160" MinWidth="120" Height="28" VerticalContentAlignment="Center" Padding="5,2"/>
+          </StackPanel>
+        </WrapPanel>
         <ProgressBar x:Name="Busy" Height="4" Margin="0,0,0,4" Visibility="Collapsed" IsIndeterminate="True"/>
       </StackPanel>
 
@@ -569,11 +578,11 @@ function New-WinCareWindow {
       <DockPanel Grid.Row="6" Margin="0,4,0,0">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,5">
           <TextBlock Text="Selected evidence" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-          <Button x:Name="TabSummaryBtn" Content="Summary" Padding="7,2" Margin="0,0,4,2" FontSize="11" ToolTip="Structured summary separating observations, hypotheses, and limitations"/>
-          <Button x:Name="TabProvenanceBtn" Content="Provenance &amp; Coverage" Padding="7,2" Margin="0,0,4,2" FontSize="11" ToolTip="Observation freshness, Live vs Historical mode, provider provenance, and safety boundaries"/>
-          <Button x:Name="TabRawJsonBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11" ToolTip="Exact raw JSON payload for selected evidence"/>
-          <Button x:Name="EvidenceModeBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="11" Visibility="Collapsed"/>
-          <Button x:Name="CopyEvidenceBtn" Content="Copy" Padding="7,2" Margin="0,0,10,2" FontSize="11"/>
+          <Button x:Name="TabSummaryBtn" Content="Summary" Padding="7,2" Margin="0,0,4,2" FontSize="{DynamicResource FontSize.Caption}" ToolTip="Structured summary separating observations, hypotheses, and limitations"/>
+          <Button x:Name="TabProvenanceBtn" Content="Provenance &amp; Coverage" Padding="7,2" Margin="0,0,4,2" FontSize="{DynamicResource FontSize.Caption}" ToolTip="Observation freshness, Live vs Historical mode, provider provenance, and safety boundaries"/>
+          <Button x:Name="TabRawJsonBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="{DynamicResource FontSize.Caption}" ToolTip="Exact raw JSON payload for selected evidence"/>
+          <Button x:Name="EvidenceModeBtn" Content="Raw JSON" Padding="7,2" Margin="0,0,6,2" FontSize="{DynamicResource FontSize.Caption}" Visibility="Collapsed"/>
+          <Button x:Name="CopyEvidenceBtn" Content="Copy" Padding="7,2" Margin="0,0,10,2" FontSize="{DynamicResource FontSize.Caption}"/>
           <Button x:Name="UseSelection" Content="Use selection" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
           <Button x:Name="OpenRun" Content="Open run" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
           <Button x:Name="SaveBaseline" Content="Save as baseline" Margin="0,0,6,2" Padding="7,2" Visibility="Collapsed"/>
@@ -588,30 +597,44 @@ function New-WinCareWindow {
           <Button x:Name="PrepareApproval" Content="&#x26A1; Review approval" Margin="0,0,6,2" Padding="8,2" Visibility="Collapsed"/>
         </WrapPanel>
         <TextBox x:Name="Evidence" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                 FontFamily="Consolas" FontSize="12" Padding="8,6"
+                 FontFamily="Consolas" FontSize="{DynamicResource FontSize.Base}" Padding="8,6"
                  Background="{DynamicResource Brush.SurfaceBg}" Foreground="{DynamicResource Brush.TextPrimary}"
                  BorderBrush="{DynamicResource Brush.CardBorder}" AutomationProperties.Name="Selected evidence"/>
       </DockPanel>
 
-      <!-- Footer & Export -->
-      <StackPanel Grid.Row="7" Margin="0,4,0,0">
-        <Expander x:Name="ReportPanel" Header="Export displayed evidence" IsEnabled="False" IsExpanded="False" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,2">
-          <DockPanel Margin="0,4,0,2">
-            <Button x:Name="Export" DockPanel.Dock="Right" Content="&#x2B07; Export displayed..." Padding="12,3" Margin="6,0,0,0" IsEnabled="False"/>
-            <Button x:Name="BrowseExportFolder" DockPanel.Dock="Right" Content="Browse..." Padding="9,3" Margin="6,0,0,0"/>
-            <TextBox x:Name="ExportFolder" Height="26" VerticalContentAlignment="Center" Padding="5,2" ToolTip="Target folder for exported reports"/>
-          </DockPanel>
-        </Expander>
-        <TextBlock x:Name="FooterNotice" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
-                   Text="Local-first Windows PowerShell 5.1 | Read-only default | No automatic system changes"/>
-      </StackPanel>
+          </Grid>
+        </ScrollViewer>
+        <!-- Footer & Export -->
+        <StackPanel Grid.Row="1" Margin="0,4,0,0">
+          <Expander x:Name="ReportPanel" Header="Export displayed evidence" IsEnabled="False" IsExpanded="False" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,2">
+            <DockPanel Margin="0,4,0,2">
+              <Button x:Name="Export" DockPanel.Dock="Right" Content="&#x2B07; Export displayed..." Padding="12,3" Margin="6,0,0,0" IsEnabled="False"/>
+              <Button x:Name="BrowseExportFolder" DockPanel.Dock="Right" Content="Browse..." Padding="9,3" Margin="6,0,0,0"/>
+              <TextBox x:Name="ExportFolder" Height="26" VerticalContentAlignment="Center" Padding="5,2" ToolTip="Target folder for exported reports"/>
+            </DockPanel>
+          </Expander>
+          <TextBlock x:Name="FooterNotice" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="Local-first Windows PowerShell 5.1 | Read-only default | No automatic system changes"/>
+        </StackPanel>
+      </Grid>
     </Grid>
-  </Grid>
 </Window>
 '@
 
     $reader = [Xml.XmlNodeReader]::new($layout)
     $script:wcWindow = [Windows.Markup.XamlReader]::Load($reader)
+    $window = $script:wcWindow
+    $window.Add_SourceInitialized({
+      $handle = [Windows.Interop.WindowInteropHelper]::new($window).Handle
+      $screen = [Windows.Forms.Screen]::FromHandle($handle)
+      $dpi = [Windows.Media.VisualTreeHelper]::GetDpi($window)
+      $workWidth = $screen.WorkingArea.Width / $dpi.DpiScaleX
+      $workHeight = $screen.WorkingArea.Height / $dpi.DpiScaleY
+      $window.MinWidth = [Math]::Min(680.0, $workWidth * 0.82)
+      $window.MinHeight = [Math]::Min(480.0, $workHeight * 0.82)
+      $window.Width = [Math]::Min(1240.0, $workWidth * 0.92)
+      $window.Height = [Math]::Min(800.0, $workHeight * 0.88)
+    }.GetNewClosure())
     $script:wcControls = @{}
     foreach ($name in @(
         'SidebarCol','SidebarBorder','ThemeQuickToggle','NavSearch','ClearNavSearch','PrivilegeBadge','Version','Navigation',
@@ -622,7 +645,7 @@ function New-WinCareWindow {
         'DashboardQuickBar','QuickReadiness','QuickSystem','QuickDiagnostics','QuickInventory','QuickNetwork','QuickHistory','QuickActionHistory',
         'VisualOverviewPanel','VisualMetersHost',
         'InputLabel','Input','Browse','OtherInputPanel','OtherLabel','Other','BrowseOther','OptionsPanel','ApprovalHint',
-        'SettingsPanel','SetTheme','SetFontSize','SetDensity','SetStartupPage','SetTimeFormat','SetHealthProfile',
+        'SettingsPanel','SettingsScroll','SetTheme','SetFontSize','SetDensity','SetStartupPage','SetTimeFormat','SetHealthProfile',
         'SetExportFormat','SetRetentionDays','SetViewMode','SetMaxRows','SetAutoSaveHistory','SetReuseProof','SetOpenFavorites','SetShareSafe',
         'SaveSettingsBtn','ResetAppearanceBtn','RestoreDefaultsBtn','ExportSettingsBtn','ImportSettingsBtn',
         'HistoryBar','HistOpenBtn','HistPinBtn','HistUnpinBtn','HistArchiveBtn','HistUnarchiveBtn','HistAnnotateBtn','HistBaselineBtn','HistCompareBtn',
@@ -679,6 +702,20 @@ function New-WinCareWindow {
         ConfirmDeleteId = ''
         ConfirmRestorePath = ''
     }
+      $controls = $script:wcControls
+      $state = $script:wcState
+      $window.Add_SizeChanged({
+        $height = $window.ActualHeight
+        $controls.SettingsScroll.MaxHeight = [Math]::Max(120.0, [Math]::Min(300.0, $height * 0.30))
+        if ($state.ActiveLayout) {
+          if ($state.ActiveLayout.ShowDashboardQuickBar) {
+            $controls.DashboardQuickBar.Visibility = if ($height -ge 600) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+          }
+          $evidenceHeight = [double]$state.ActiveLayout.EvidencePanelHeight
+          if ($height -lt 600) { $evidenceHeight = [Math]::Min(100.0, $evidenceHeight) }
+          $controls.EvidenceRow.Height = [Windows.GridLength]::new($evidenceHeight)
+        }
+      }.GetNewClosure())
     $script:wcWindow.Tag = [pscustomobject]@{ Active=$null; Last=$null; ExportResult=$null; Options=@{}; ActiveContext=$null; ActiveLayout=$null }
 
     $script:wcGlyphStarFilled = [string][char]0x2605
@@ -1177,7 +1214,9 @@ function New-WinCareWindow {
         $script:wcControls.SafetyBadge.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $sbBg)
         $script:wcControls.SafetyBadge.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $sbBd)
         $script:wcControls.SafetyBadgeText.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $sbFg)
-        $script:wcControls.EvidenceRow.Height = [Windows.GridLength]::new([double]$layout.EvidencePanelHeight)
+        $evidenceHeight = [double]$layout.EvidencePanelHeight
+        if ($script:wcWindow.ActualHeight -lt 600) { $evidenceHeight = [Math]::Min(100.0, $evidenceHeight) }
+        $script:wcControls.EvidenceRow.Height = [Windows.GridLength]::new($evidenceHeight)
         $script:wcControls.Description.Text = $feature.Description
         & $script:wcApplyColumnsForFeature $feature.Id $feature
         & $script:wcUpdatePinLabel
@@ -1185,7 +1224,8 @@ function New-WinCareWindow {
         $script:wcControls.SettingsPanel.Visibility = if ($layout.ShowSettingsPanel) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $script:wcControls.HistoryBar.Visibility = if ($layout.ShowHistoryBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
         $script:wcControls.FavoritesBar.Visibility = if ($layout.ShowFavoritesBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
-        $script:wcControls.DashboardQuickBar.Visibility = if ($layout.ShowDashboardQuickBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+        $showQuickBar = $layout.ShowDashboardQuickBar -and $script:wcWindow.ActualHeight -ge 600
+        $script:wcControls.DashboardQuickBar.Visibility = if ($showQuickBar) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
 
         # Clear navigation context if user navigated away from the context target
         $activeCtxTarget = [string](& $script:wcReadCtxField $script:wcState.ActiveContext 'targetFeatureId')
