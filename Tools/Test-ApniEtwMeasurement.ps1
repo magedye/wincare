@@ -48,12 +48,19 @@
     Must be run in an elevated Windows PowerShell 5.1 session (Administrator).
     Existing APNI modules imported from D:\APP\WinCare.
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Live')]
 param(
-    [ValidateRange(1, 300)]
+    [Parameter(ParameterSetName='Live')][ValidateRange(1,300)]
     [int]$DurationSeconds = 60,
 
-    [string]$OutputRoot = $env:TEMP,
+    [Parameter(ParameterSetName='Live')][Parameter(ParameterSetName='Test')][string]$OutputRoot = $env:TEMP,
+
+    [Parameter(ParameterSetName='Test',Mandatory=$true)][switch]$SelfTest,
+
+    [Parameter(ParameterSetName='Worker',Mandatory=$true)][switch]$ReferenceWorker,
+    [Parameter(ParameterSetName='Worker',Mandatory=$true)][ValidateRange(1,65535)][int]$ReferencePort,
+    [Parameter(ParameterSetName='Worker',Mandatory=$true)][string]$WorkerResult,
+    [Parameter(ParameterSetName='Worker',Mandatory=$true)][ValidateRange(1000,30000)][int]$WorkerTimeoutMs,
 
     [string]$ProviderName = 'Microsoft-Windows-Kernel-Network'
 )
@@ -66,6 +73,7 @@ $ErrorActionPreference = 'Stop'
 # ===========================================================================
 $script:RepoRoot = 'D:\APP\WinCare'
 $script:ScriptPath = $PSCommandPath
+$script:ScriptFile = $PSCommandPath
 $script:QualId = [guid]::NewGuid().ToString()
 $script:SessionName = 'WinCareApniEtwQual_' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $script:OutDir = Join-Path $OutputRoot ('ApniEtwQual_' + $script:SessionName.Substring($script:SessionName.Length - 8))
@@ -107,18 +115,60 @@ $script:AccountingSummary = $null
 $script:EvidenceValidation = $null
 $script:Overhead = $null
 $script:ControlledReference = $null
+$script:SchemaInfo = $null
+$script:CommandRecords = [System.Collections.Generic.List[object]]::new()
+
+# ETW schema / parser evidence (consolidated from independent harness verification)
+$script:ProviderGuid = $null
+$script:ProviderSchemas = @()
+$script:ParserFixturePassed = $false
+$script:ApniModuleEvidence = @()
+$script:ApniIntegration = 'NOT_VERIFIED: provider byte semantics and APNI contract must be reconciled before calling accounting.'
+$script:EventsRead = 0
+$script:ProviderEvents = 0
+$script:DataEvents = 0
+$script:ExcludedEvents = 0
+$script:SchemaErrors = 0
+$script:InvalidPidEvents = 0
+$script:EventIdCounts = @{}
+$script:LossCountersVerified = $false
+$script:LossFree = $false
+$script:FileLimitNotReached = $false
+$script:ReferenceComparison = $null
+$script:ReferenceEventEvidenceTruncated = $false
 
 # Baseline overhead (CPU/memory) - captured before any collection
 $script:Mem0 = [System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64
 $script:Cpu0 = (Get-Process -Id $PID).TotalProcessorTime
 $script:PeakMemBytes = $script:Mem0
 
+# Known manifest event IDs; only directional data events are counted. No connect,
+# retransmit, copy, disconnect or unknown events contribute to byte totals.
+$script:Directions = @{ 10='Send'; 11='Receive'; 26='Send'; 27='Receive'; 42='Send'; 43='Receive'; 58='Send'; 59='Receive' }
+$script:TcpIds = @(10, 11, 26, 27)
+$script:V6Ids = @(26, 27, 58, 59)
+
+# Controlled reference traffic constants (asymmetric payloads to detect direction errors)
+$script:ClientBytes = 131072
+$script:ServerBytes = 65536
+
 # ===========================================================================
 # Helpers
 # ===========================================================================
+function Save-Json([object]$Object,[string]$Path) {
+    $json = ConvertTo-Json -InputObject $Object -Depth 20
+    [IO.File]::WriteAllText($Path,$json,(New-Object Text.UTF8Encoding($false)))
+}
+
 function Write-Log {
     param([string]$Message)
     Write-Output ('[{0}] {1}' -f [datetime]::UtcNow.ToString('o'), $Message)
+}
+
+function Get-RemainingMs([Diagnostics.Stopwatch]$Watch, [int]$Budget) {
+    $left = $Budget - $Watch.ElapsedMilliseconds
+    if ($left -le 0) { throw 'Reference operation exceeded its deadline.' }
+    return [int]$left
 }
 
 function Add-Error {
@@ -220,6 +270,265 @@ function Remove-ApniEtwSession {
     $script:CleanedUp = ($deleted -or $stopped)
     $script:SessionDeletedVerified = $sessionAbsent
     Write-Log ('Session cleanup: stopped=' + $stopped + ' deleted=' + $deleted + ' verified_absent=' + $sessionAbsent)
+}
+
+# ===========================================================================
+# ETW schema / parser evidence (consolidated from independent harness verification)
+# These functions parse the provider manifest schema explicitly and never copy
+# unverified byte semantics into APNI accounting.
+# ===========================================================================
+function Get-EventSchema {
+    param([object]$Metadata)
+    $map = @{}
+    foreach ($m in $Metadata.Events) {
+        $id = [int]$m.Id
+        if (-not $script:Directions.ContainsKey($id)) { continue }
+        $key = ('{0}:{1}' -f $id, $m.Version)
+        try {
+            [xml]$template = $m.Template
+            $fields = @($template.SelectNodes('//*[local-name()="data"]'))
+            $index = @{}; $types = @{}; $names = New-Object 'System.Collections.Generic.List[string]'
+            for ($i = 0; $i -lt $fields.Count; $i++) {
+                $name = $fields[$i].GetAttribute('name')
+                if ([string]::IsNullOrWhiteSpace($name) -or $index.ContainsKey($name)) { throw 'Invalid or duplicate field name.' }
+                $index[$name] = $i
+                $types[$name] = $fields[$i].GetAttribute('inType')
+                $null = $names.Add($name)
+            }
+            foreach ($name in @('PID','size','saddr','daddr','sport','dport')) {
+                if (-not $index.ContainsKey($name)) { throw ('Missing field ' + $name) }
+            }
+            if ($types['PID'] -notmatch '(^|:)UInt32$' -or $types['size'] -notmatch '(^|:)UInt32$' -or $types['sport'] -notmatch '(^|:)UInt16$' -or $types['dport'] -notmatch '(^|:)UInt16$') { throw 'Unexpected PID, size or port type.' }
+            $addressType = 'UInt32'
+            if ($id -in $script:V6Ids) { $addressType = 'Binary' }
+            if ($types['saddr'] -notmatch ('(^|:)' + $addressType + '$') -or $types['daddr'] -notmatch ('(^|:)' + $addressType + '$')) { throw 'Unexpected address type.' }
+            $expectedOpcode = $id
+            if ($id -in @(26,27,58,59)) { $expectedOpcode = $id - 16 }
+            if ($null -eq $m.Opcode -or [int]$m.Opcode.Value -ne $expectedOpcode) { throw 'Unexpected opcode.' }
+            $map[$key] = [pscustomobject]@{
+                Supported = $true; EventId = $id; Version = [int]$m.Version; Opcode = $expectedOpcode;
+                Index = $index; Fields = $names.ToArray(); Types = $types; Error = $null
+            }
+        } catch {
+            $map[$key] = [pscustomobject]@{ Supported = $false; EventId = $id; Version = [int]$m.Version; Error = $_.Exception.Message }
+        }
+    }
+    return $map
+}
+
+function Convert-Address {
+    param([object]$Value, [bool]$V6)
+    if ($V6) {
+        if ($Value -isnot [byte[]] -or $Value.Length -ne 16) { throw 'Invalid IPv6 field representation.' }
+        return ([Net.IPAddress]::new([byte[]]$Value)).ToString()
+    }
+    if ($Value -isnot [uint32]) { throw 'Invalid IPv4 field representation.' }
+    return ([Net.IPAddress]::new([BitConverter]::GetBytes([uint32]$Value))).ToString()
+}
+
+function Convert-Port {
+    param([object]$Value)
+    if ($Value -isnot [uint16]) { throw 'Invalid port field representation.' }
+    $b = [BitConverter]::GetBytes([uint16]$Value)
+    return ([int]$b[0] * 256 + [int]$b[1])
+}
+
+function Convert-DataEvent {
+    param([int]$Id, [int]$Version, [int]$Opcode, [object[]]$Values, [hashtable]$Schemas, [datetime]$TimeUtc)
+    $key = ('{0}:{1}' -f $Id, $Version)
+    if (-not $Schemas.ContainsKey($key) -or -not $Schemas[$key].Supported) { throw ('Unsupported data schema ' + $key) }
+    $s = $Schemas[$key]
+    if ($Opcode -ne $s.Opcode -or $Values.Count -ne $s.Fields.Count) { throw ('Event schema mismatch ' + $key) }
+    $i = $s.Index
+    if ($Values[$i['PID']] -isnot [uint32] -or $Values[$i['size']] -isnot [uint32]) { throw ('Unexpected PID or size value type ' + $key) }
+    $v6 = ($Id -in $script:V6Ids)
+    $protocol = 'UDP'; if ($Id -in $script:TcpIds) { $protocol = 'TCP' }
+    return [pscustomobject]@{
+        EventId = $Id; Version = $Version; Utc = $TimeUtc.ToUniversalTime().ToString('o');
+        PayloadPid = [long]$Values[$i['PID']]; ProviderBytes = [long]$Values[$i['size']];
+        SrcIp = (Convert-Address $Values[$i['saddr']] $v6); DstIp = (Convert-Address $Values[$i['daddr']] $v6);
+        SrcPort = (Convert-Port $Values[$i['sport']]); DstPort = (Convert-Port $Values[$i['dport']]);
+        Protocol = $protocol; Direction = $script:Directions[$Id]
+    }
+}
+
+function Get-ReferenceBucket {
+    param([pscustomobject]$NetworkEvent, [hashtable]$Reference)
+    # Require exact 4-tuple + event direction + provider payload PID.
+    if ($NetworkEvent.Protocol -ne 'TCP' -or $NetworkEvent.SrcIp -ne '127.0.0.1' -or $NetworkEvent.DstIp -ne '127.0.0.1') { return $null }
+    $cs = ($NetworkEvent.SrcPort -eq $Reference.ClientPort -and $NetworkEvent.DstPort -eq $Reference.ServerPort)
+    $sc = ($NetworkEvent.SrcPort -eq $Reference.ServerPort -and $NetworkEvent.DstPort -eq $Reference.ClientPort)
+    if (-not ($cs -or $sc)) { return $null }
+    if ($cs -and $NetworkEvent.Direction -eq 'Send' -and $NetworkEvent.PayloadPid -eq $Reference.ClientPid) { return 'ClientSend' }
+    if ($cs -and $NetworkEvent.Direction -eq 'Receive' -and $NetworkEvent.PayloadPid -eq $Reference.ServerPid) { return 'ServerReceive' }
+    if ($sc -and $NetworkEvent.Direction -eq 'Send' -and $NetworkEvent.PayloadPid -eq $Reference.ServerPid) { return 'ServerSend' }
+    if ($sc -and $NetworkEvent.Direction -eq 'Receive' -and $NetworkEvent.PayloadPid -eq $Reference.ClientPid) { return 'ClientReceive' }
+    return 'UnexpectedAttributionOrDirection'
+}
+
+function Test-ParserFixture {
+    # Explicit synthetic schema and typed data; never presented as native evidence.
+    $meta = [pscustomobject]@{ Events = @([pscustomobject]@{
+        Id = 10; Version = 0; Opcode = [pscustomobject]@{ Value = 10 };
+        Template = '<template><data name="PID" inType="win:UInt32"/><data name="size" inType="win:UInt32"/><data name="daddr" inType="win:UInt32"/><data name="saddr" inType="win:UInt32"/><data name="dport" inType="win:UInt16"/><data name="sport" inType="win:UInt16"/></template>'
+    }) }
+    $map = Get-EventSchema $meta
+    $values = @([uint32]1234, [uint32]100, [uint32]16777343, [uint32]16777343, [uint16]0x901f, [uint16]0x3930)
+    $e = Convert-DataEvent 10 0 10 $values $map ([datetime]::UtcNow)
+    if ($e.PayloadPid -ne 1234 -or $e.ProviderBytes -ne 100 -or $e.SrcIp -ne '127.0.0.1' -or $e.DstIp -ne '127.0.0.1' -or $e.SrcPort -ne 12345 -or $e.DstPort -ne 8080 -or $e.Direction -ne 'Send') { throw 'Parser fixture failed.' }
+    $ref = @{ ClientPid = 1234; ServerPid = 4321; ClientPort = 12345; ServerPort = 8080 }
+    if ((Get-ReferenceBucket $e $ref) -ne 'ClientSend') { throw 'Reference fixture failed.' }
+    $e.PayloadPid = 99
+    if ((Get-ReferenceBucket $e $ref) -ne 'UnexpectedAttributionOrDirection') { throw 'Wrong-PID fixture failed.' }
+    $rejected = $false
+    try { $null = Convert-DataEvent 10 1 10 $values $map ([datetime]::UtcNow) } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Unknown-version fixture was incorrectly accepted.' }
+    $rejected = $false
+    try { $null = Convert-DataEvent 10 0 11 $values $map ([datetime]::UtcNow) } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Wrong-opcode fixture was incorrectly accepted.' }
+    $rejected = $false
+    try { $null = Convert-DataEvent 10 0 10 @([uint32]1234) $map ([datetime]::UtcNow) } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Truncated event fixture was incorrectly accepted.' }
+    $ip6 = [byte[]](0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1)
+    if ((Convert-Address $ip6 $true) -ne '::1') { throw 'IPv6 address fixture failed.' }
+    return $true
+}
+
+function Get-ApniModuleEvidence {
+    $root = Split-Path -Parent (Split-Path -Parent $script:ScriptFile)
+    $results = @()
+    foreach ($relative in @('Engine\LSDR\Core\ApniAccounting.psm1', 'Engine\LSDR\Core\ApniObservation.psm1')) {
+        $p = Join-Path $root $relative
+        $present = Test-Path -LiteralPath $p -PathType Leaf
+        $hash = $null
+        if ($present) { $hash = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }
+        $results += [pscustomobject]@{ Path = $p; Present = $present; SHA256 = $hash }
+    }
+    return $results
+}
+
+# ===========================================================================
+# Controlled reference traffic: separate sender and receiver processes over
+# localhost TCP with asymmetric payloads. Used by SelfTest (no elevation) and
+# optionally by Live mode.
+# ===========================================================================
+function Write-Pattern {
+    param([object]$Stream, [int]$Count, [byte]$Value, [Diagnostics.Stopwatch]$Watch, [int]$Budget)
+    $buffer = New-Object byte[] 4096
+    for ($i = 0; $i -lt $buffer.Length; $i++) { $buffer[$i] = $Value }
+    $done = 0
+    while ($done -lt $Count) {
+        $left = $Budget - $Watch.ElapsedMilliseconds
+        if ($left -le 0) { throw 'Reference operation exceeded its deadline.' }
+        $Stream.WriteTimeout = $left
+        $n = [Math]::Min($buffer.Length, $Count - $done)
+        $Stream.Write($buffer, 0, $n)
+        $done += $n
+    }
+    return $done
+}
+
+function Read-Pattern {
+    param([object]$Stream, [int]$Count, [byte]$Value, [Diagnostics.Stopwatch]$Watch, [int]$Budget)
+    $buffer = New-Object byte[] 4096
+    $done = 0
+    while ($done -lt $Count) {
+        $left = $Budget - $Watch.ElapsedMilliseconds
+        if ($left -le 0) { throw 'Reference operation exceeded its deadline.' }
+        $Stream.ReadTimeout = $left
+        $n = $Stream.Read($buffer, 0, [Math]::Min($buffer.Length, $Count - $done))
+        if ($n -le 0) { throw "Premature EOF at $done of $Count bytes." }
+        for ($i = 0; $i -lt $n; $i++) { if ($buffer[$i] -ne $Value) { throw 'Reference payload mismatch.' } }
+        $done += $n
+    }
+    return $done
+}
+
+function Invoke-ReferenceWorker {
+    $client = $null; $stream = $null; $code = 1
+    $r = [ordered]@{ Success = $false; ProcessId = $PID; LocalPort = $null; RemotePort = $ReferencePort; Sent = 0; Received = 0; Error = $null }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $client = New-Object Net.Sockets.TcpClient
+        $pending = $client.BeginConnect([Net.IPAddress]::Loopback, $ReferencePort, $null, $null)
+        try {
+            if (-not $pending.AsyncWaitHandle.WaitOne((Get-RemainingMs $watch $WorkerTimeoutMs))) { throw 'Client connect timeout.' }
+            $client.EndConnect($pending)
+        } finally { $pending.AsyncWaitHandle.Close() }
+        $r.LocalPort = ([Net.IPEndPoint]$client.Client.LocalEndPoint).Port
+        $stream = $client.GetStream()
+        $r.Sent = Write-Pattern $stream $script:ClientBytes 0x5A $watch $WorkerTimeoutMs
+        $r.Received = Read-Pattern $stream $script:ServerBytes 0xA5 $watch $WorkerTimeoutMs
+        $r.Success = $true
+        $code = 0
+    } catch { $r.Error = $_.Exception.Message }
+    finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $client) { $client.Close() }
+        try { Save-Json $r $WorkerResult } catch { [Console]::Error.WriteLine($_.Exception.Message); $code = 1 }
+    }
+    exit $code
+}
+
+if ($ReferenceWorker) { Invoke-ReferenceWorker }
+
+function Invoke-Reference {
+    param([string]$Directory, [int]$BudgetMs)
+    $listener = $null; $peer = $null; $stream = $null; $child = $null
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $r = [ordered]@{
+        Success = $false; ServerPid = $PID; ClientPid = $null; ServerPort = $null; ClientPort = $null;
+        StartedUtc = [datetime]::UtcNow.ToString('o'); EndedUtc = $null; ServerSent = 0; ServerReceived = 0;
+        ClientSent = 0; ClientReceived = 0; PayloadVerified = $false; ChildExitCode = $null;
+        ChildCpuSeconds = $null; ChildPeakWorkingSetBytes = $null; ChildStderr = $null; Error = $null
+    }
+    try {
+        $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+        $listener.Start(1)
+        $r.ServerPort = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+        $workerFile = Join-Path $Directory 'reference-worker.json'
+        $arguments = '-NoProfile -NonInteractive -File "{0}" -ReferenceWorker -ReferencePort {1} -WorkerResult "{2}" -WorkerTimeoutMs {3}' -f $script:ScriptFile, $r.ServerPort, $workerFile, $BudgetMs
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+        $psi.Arguments = $arguments
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardError = $true
+        $child = [Diagnostics.Process]::Start($psi)
+        $r.ClientPid = $child.Id
+        if ($r.ClientPid -eq $r.ServerPid) { throw 'Reference requires two distinct processes.' }
+        $pending = $listener.BeginAcceptTcpClient($null, $null)
+        try {
+            if (-not $pending.AsyncWaitHandle.WaitOne((Get-RemainingMs $watch $BudgetMs))) { throw 'Server accept timeout.' }
+            $peer = $listener.EndAcceptTcpClient($pending)
+        } finally { $pending.AsyncWaitHandle.Close() }
+        $r.ClientPort = ([Net.IPEndPoint]$peer.Client.RemoteEndPoint).Port
+        $stream = $peer.GetStream()
+        $r.ServerReceived = Read-Pattern $stream $script:ClientBytes 0x5A $watch $BudgetMs
+        $r.ServerSent = Write-Pattern $stream $script:ServerBytes 0xA5 $watch $BudgetMs
+        if (-not $child.WaitForExit((Get-RemainingMs $watch $BudgetMs))) { throw 'Reference worker exit timeout.' }
+        $r.ChildExitCode = $child.ExitCode
+        try { $r.ChildStderr = $child.StandardError.ReadToEnd() } catch {}
+        try { $r.ChildCpuSeconds = $child.TotalProcessorTime.TotalSeconds; $r.ChildPeakWorkingSetBytes = $child.PeakWorkingSet64 } catch {}
+        if ($r.ChildExitCode -ne 0) { throw ('Reference worker failed; see reference-worker.json if present. Exit=' + $r.ChildExitCode) }
+        $wr = Get-Content -LiteralPath $workerFile -Raw | ConvertFrom-Json
+        if (-not $wr.Success -or $wr.ProcessId -ne $r.ClientPid -or $wr.LocalPort -ne $r.ClientPort -or $wr.RemotePort -ne $r.ServerPort) { throw 'Reference worker identity or endpoints did not match.' }
+        $r.ClientSent = [long]$wr.Sent; $r.ClientReceived = [long]$wr.Received
+        $r.PayloadVerified = ($r.ClientSent -eq $script:ClientBytes -and $r.ServerReceived -eq $script:ClientBytes -and $r.ServerSent -eq $script:ServerBytes -and $r.ClientReceived -eq $script:ServerBytes)
+        $r.Success = $true
+    } catch { $r.Error = $_.Exception.Message }
+    finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $peer) { $peer.Close() }
+        if ($null -ne $listener) { $listener.Stop() }
+        if ($null -ne $child) {
+            try { if (-not $child.HasExited) { $child.Kill(); if (-not $child.WaitForExit(3000)) { throw 'Child did not exit.' } } }
+            catch { $r.Success = $false; $r.Error = ('Reference worker cleanup failed: ' + $_.Exception.Message) }
+            finally { $child.Dispose() }
+        }
+        $r.EndedUtc = [datetime]::UtcNow.ToString('o')
+    }
+    return $r
 }
 
 # Ensure cleanup of owned session on exit (exit trap).
@@ -324,9 +633,94 @@ function Get-ApniOverheadSnapshot {
 }
 
 # ===========================================================================
-# 1. Verify Administrator elevation
+# 1. SelfTest mode (non-elevated): verify provider schema, parser fixture,
+#    APNI module evidence, and controlled reference traffic without starting ETW.
 # ===========================================================================
-Write-Log '=== Step 1: Verify Administrator elevation ==='
+if ($SelfTest) {
+    Write-Log '=== Step 1: SelfTest (non-elevated, no ETW session) ==='
+    $script:WallStopwatch = [Diagnostics.Stopwatch]::StartNew()
+    $script:CollectionStartUtc = [datetime]::UtcNow.ToString('o')
+    $null = New-Item -ItemType Directory -Path $script:OutDir -Force
+
+    # 1a. Verify APNI module evidence
+    $script:ApniModuleEvidence = @(Get-ApniModuleEvidence)
+    Write-Log ('APNI modules: ' + (($script:ApniModuleEvidence | ForEach-Object { $_.Path + '=' + $_.Present }) -join '; '))
+
+    # 1b. Verify provider schema (non-elevated discovery only)
+    $provider = Get-WinEvent -ListProvider $ProviderName -ErrorAction SilentlyContinue
+    if (-not $provider) {
+        Add-Error 'Kernel-Network ETW provider (' + $ProviderName + ') not found on this host.'
+        $script:ExitCode = 4
+        try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest failure: ' + $_.Exception.Message }
+        exit $script:ExitCode
+    }
+    $script:ProviderAvailable = $true
+    $script:ProviderGuid = $provider.Id
+    $script:SchemaInfo = [pscustomobject]@{
+        ProviderName = $provider.Name
+        Keywords     = @($provider.Keywords | ForEach-Object { $_.Name })
+        Opcodes      = @($provider.Opcodes | ForEach-Object { $_.Name })
+        Guid         = $provider.Id
+    }
+    $script:ProviderSchemas = @((Get-EventSchema $provider).Values)
+    $required = @(10, 11)
+    $missing = @()
+    foreach ($requiredId in $required) {
+        if (@($script:ProviderSchemas | Where-Object { $_.Supported -and $_.EventId -eq $requiredId }).Count -eq 0) {
+            $missing += $requiredId
+        }
+    }
+    if ($missing.Count -gt 0) {
+        Add-Error 'No compatible local manifest for event ID(s): ' + ($missing -join ',')
+        $script:ExitCode = 5
+        try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest failure: ' + $_.Exception.Message }
+        exit $script:ExitCode
+    }
+    Write-Log ('Provider schema verified. Supported directional event IDs: ' + (@($script:ProviderSchemas | Where-Object { $_.Supported }).EventId -join ','))
+
+    # 1c. Parser fixture test (synthetic, never presented as native evidence)
+    try {
+        $script:ParserFixturePassed = Test-ParserFixture
+        Write-Log 'Parser fixture: PASSED'
+    } catch {
+        Add-Error 'Parser fixture failed: ' + $_.Exception.Message
+        $script:ExitCode = 6
+        try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest failure: ' + $_.Exception.Message }
+        exit $script:ExitCode
+    }
+
+    # 1d. Controlled reference traffic (local loopback TCP, no elevation needed)
+    $refBudgetMs = 15000
+    try {
+        $refResult = Invoke-Reference -Directory $script:OutDir -BudgetMs $refBudgetMs
+        $script:ControlledReference = $refResult
+        if (-not $refResult.Success) {
+            Add-Error 'Controlled reference self-test failed: ' + $refResult.Error
+            $script:ExitCode = 7
+            try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest failure: ' + $_.Exception.Message }
+            $script:WallStopwatch.Stop()
+            exit $script:ExitCode
+        }
+        Write-Log ('Reference self-test: client sent ' + $refResult.ClientSent + ' bytes, received ' + $refResult.ClientReceived + ' bytes; payload verified=' + $refResult.PayloadVerified)
+    } catch {
+        Add-Error 'Controlled reference self-test threw: ' + $_.Exception.Message
+        $script:ExitCode = 7
+        try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest failure: ' + $_.Exception.Message }
+        exit $script:ExitCode
+    }
+
+    $script:CollectionEndUtc = [datetime]::UtcNow.ToString('o')
+    $script:WallStopwatch.Stop()
+    $script:ExitCode = 0
+    try { Save-Result } catch { Add-Warning 'Save-Result failed during SelfTest success: ' + $_.Exception.Message }
+    Write-Log ('Status: SELF_TEST_PASSED_NO_ETW | ExitCode: 0')
+    exit 0
+}
+
+# ===========================================================================
+# 1b. Verify Administrator elevation (Live mode only)
+# ===========================================================================
+Write-Log '=== Step 1b: Verify Administrator elevation ==='
 $script:AdminVerified = $false
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 try {
@@ -842,7 +1236,7 @@ Write-Log '=== Step 13: Validate evidence ==='
 if ($script:AccountingSummary) {
     try {
         $script:EvidenceValidation = Test-ApniObservationEvidence -Summary $script:AccountingSummary
-        Write-Log ('Evidence validation: ' + (if ($script:EvidenceValidation.IsValid) { 'VALID' } else { 'INVALID: ' + ($script:EvidenceValidation.Errors -join '; ') }))
+        Write-Log ('Evidence validation: ' + (if ($script:EvidenceValidation.IsValid) { 'VALID' } else { 'INVALID: ' + (($script:EvidenceValidation.Errors) -join '; ') }))
     } catch {
         Add-Warning 'Evidence validation threw: ' + $_.Exception.Message
         $script:EvidenceValidation = [pscustomobject]@{ IsValid = $false; Errors = @('Validation threw: ' + $_.Exception.Message) }
