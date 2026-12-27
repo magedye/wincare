@@ -34,6 +34,20 @@
       "ci": true,
       "ciMarker": "Engine/LSDR/Tests/Unit",
       "stage": "source-and-ps7"
+    },
+    {
+      "id": "lsdr-integration",
+      "path": "Engine/LSDR/Tests/Integration",
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Integration",
+      "stage": "source-and-ps7"
+    },
+    {
+      "id": "lsdr-performance",
+      "path": "Engine/LSDR/Tests/Performance",
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Performance",
+      "stage": "source-and-ps7"
     }
   ],
   "inspectorSelfTests": [

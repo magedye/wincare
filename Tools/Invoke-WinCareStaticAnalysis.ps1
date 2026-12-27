@@ -5,8 +5,8 @@
 .DESCRIPTION
     1. Verifies Windows PowerShell 5.1 syntax parsing across all active WinCare
        Desktop, Tools, packaged Tests, and internal LSDR engine scripts.
-    2. Runs PSScriptAnalyzer (-Severity Error) on WinCare.ps1, Desktop/, Tools/,
-       and active WinCare test suites.
+    2. Runs PSScriptAnalyzer on WinCare.ps1, Desktop/, Tools/, and all active
+       WinCare tests, reporting findings by severity; Errors remain blocking.
     3. Runs the LSDR project static-analysis gate (Engine/LSDR/Tools/Invoke-LsdrStaticAnalysis.ps1).
     Excludes Legacy/, Engine/LSDR/Legacy/, Engine/LSDR/Reference/, dist/, and .wincare-dev/.
 #>

@@ -85,7 +85,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
           $cfg = New-PesterConfiguration
-          $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety')
+          $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety', './Engine/LSDR/Tests/Integration', './Engine/LSDR/Tests/Performance')
           $cfg.Run.Exit = $true
           $cfg.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $cfg
@@ -240,7 +240,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $fixture = Join-Path $env:RUNNER_TEMP ('wincare-candidate-fixture-' + [guid]::NewGuid().ToString('N'))
           $null = [IO.Directory]::CreateDirectory($fixture)
-          $out = & powershell.exe -NoProfile -NonInteractive -File ./Tests/Test-WinCareCandidate.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -Profile Standard
+          $candidateScript = Join-Path $env:WINCARE_EXTRACTED 'Tests\Test-WinCareCandidate.ps1'
+          $out = & powershell.exe -NoProfile -NonInteractive -File $candidateScript -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -Profile Standard
           if ($LASTEXITCODE -ne 0) { throw "Candidate automation qualification failed (exit code $LASTEXITCODE)." }
           Write-Output ($out -join "`n")
 
@@ -288,7 +289,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
           $cfg = New-PesterConfiguration
-          $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety')
+          $cfg.Run.Path = @('./Engine/LSDR/Tests/Unit', './Engine/LSDR/Tests/Contract', './Engine/LSDR/Tests/Safety', './Engine/LSDR/Tests/Integration', './Engine/LSDR/Tests/Performance')
           $cfg.Run.Exit = $true
           $cfg.Output.Verbosity = 'Normal'
           Invoke-Pester -Configuration $cfg

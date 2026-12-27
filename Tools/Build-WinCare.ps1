@@ -309,8 +309,11 @@ try {
     }
     $packageManifest = Get-Content -LiteralPath $packageManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($packageManifest.schemaVersion -ne '1.0' -or @($packageManifest.sourceFiles).Count -eq 0 -or
-        @($packageManifest.trackedDirectories).Count -eq 0) {
-        throw 'Packaging/PackageManifest.json is invalid or empty.'
+        @($packageManifest.trackedDirectories).Count -eq 0 -or
+        @($packageManifest.forbiddenPathPrefixes).Count -eq 0 -or
+        @($packageManifest.forbiddenPathRegexes).Count -eq 0 -or
+        [string]$packageManifest.builtEngineRoot -ne 'Engine/LSDR') {
+        throw 'Packaging/PackageManifest.json is invalid, empty, or missing required forbidden-path policy.'
     }
     $packageFiles = @($packageManifest.sourceFiles | ForEach-Object { [string]$_ })
     foreach ($relFile in $packageFiles) {
@@ -341,8 +344,8 @@ try {
         }
     }
 
-    # 3. Extract the freshly built internal LSDR engine into Engine/LSDR
-    $stagedEngine = Join-Path $stage 'Engine\LSDR'
+    # 3. Extract the freshly built internal LSDR engine into its manifest-declared root
+    $stagedEngine = Join-Path $stage ([string]$packageManifest.builtEngineRoot).Replace('/', '\')
     [IO.Compression.ZipFile]::ExtractToDirectory($lsdrZipPath, $stagedEngine)
 
     # 3a. Enforce the package manifest's forbidden-path rules on every staged file

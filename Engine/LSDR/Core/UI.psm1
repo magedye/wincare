@@ -155,17 +155,16 @@ function Show-LsdrProgress {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [string]$ModuleId,
+        [string]$Activity,
 
         [Parameter(Mandatory)]
-        [int]$Index,
+        [string]$Status,
 
-        [Parameter(Mandatory)]
-        [int]$Total
+        [int]$PercentComplete = -1
     )
 
-    $percent = [int](($Index / $Total) * 100)
-    Write-Host "  [$Index/$Total] ($percent%) Running: $ModuleId" -ForegroundColor DarkCyan
+    $suffix = if ($PercentComplete -ge 0) { " ($PercentComplete%)" } else { '' }
+    Write-Host "  $Activity$suffix : $Status" -ForegroundColor DarkCyan
 }
 
 function Show-LsdrFindings {

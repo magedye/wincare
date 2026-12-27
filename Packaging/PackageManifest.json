@@ -15,6 +15,7 @@
     "Docs/Unified-UI-Coverage.md",
     "Docs/Management-Coverage.md",
     "Docs/Qualification/CANDIDATE-STATUS.md",
+    "Packaging/PackageManifest.json",
     "Tools/Test-WinCarePackage.ps1",
     "Tests/Test-WinCareDesktop.ps1",
     "Tests/Test-WinCareCandidate.ps1",
@@ -29,7 +30,6 @@
     "Scripts/",
     "Regfiles/",
     "Schemas/",
-    "Packaging/",
     "Docs/Qualification/WinCare-",
     "Docs/Qualification/APNI-",
     "Engine/LSDR/Reference/",
@@ -41,6 +41,6 @@
     "(^|/)Legacy/",
     "(^|/)Reference/",
     "(^|/)Retired-WinCare-Carried-Assets/",
-    "(^|/)Apni[^/]*$"
+    "(^|/)Apni[^/]*(/|$)"
   ]
 }

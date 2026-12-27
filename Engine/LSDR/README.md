@@ -457,8 +457,8 @@ historical verification record.
 ## Known limitations
 
 - No live remediation execution or disposable Windows VM safety evidence.
-- No Integration, Performance, or fixture-based test suites; those directories
-  are not implemented.
+- Integration and Performance Pester suites are included in the active test
+  manifest and CI; real Windows provider/host qualification remains partial.
 - `Maintenance` is a no-op, so configured run/audit/raw retention is not
   automatic.
 - `Developer` mode currently does not load the configured external developer
