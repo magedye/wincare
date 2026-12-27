@@ -183,7 +183,8 @@ if (-not $Focused) {
     };After={
         if ([IO.File]::ReadAllText($candidate) -notmatch 'test_recreated') {throw 'Recovery overwrote a newer file.'}
         [IO.File]::Move($candidate,(Join-Path $fixture 'regenerated-preserved.json'))
-        & $go 'action-history'
+    }})
+    $steps.Add(@{Name='Reopen cached recovery record';Before={& $go 'action-history'; & $click};After={
         $historyRow=$viewResults.Items | Where-Object {$_.State -eq 'Verified' -and $_.Raw.Reference -eq $state.Recovery} | Select-Object -First 1
         if (-not $historyRow) {throw 'Cannot re-open the cached recovery record.'}
         $viewResults.SelectedItem=$historyRow
