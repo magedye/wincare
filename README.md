@@ -28,9 +28,9 @@ The product is **local-first**, **read-only by default**, and targets **Windows 
 
 ## Supported Windows Environments
 
-- Windows 10 and Windows 11 (current and recent builds)
-- Windows PowerShell 5.1 (`powershell.exe`) — **mandatory runtime**
-- PowerShell 7 (`pwsh.exe`) — supplementary compatibility verified for LSDR engine suites
+- Windows 11 (qualified on Windows 11 builds 26100/26200). Windows 10 is not yet qualified.
+- Windows PowerShell 5.1 (`powershell.exe`) - **mandatory runtime**
+- PowerShell 7 (`pwsh.exe`) - supplementary compatibility verified for LSDR engine suites
 
 ## Runtime and Build Prerequisites
 
@@ -73,8 +73,9 @@ cd wincare
 .\Tools\Invoke-WinCareStaticAnalysis.ps1
 
 # 4. Run active WinCare and LSDR tests (Pester 5.x under Windows PowerShell 5.1)
+# The authoritative active test inventory is Tests\ActiveTestManifest.json.
 Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
-Invoke-Pester -Path .\Tests\WinCare.Integration.Tests.ps1
+Invoke-Pester -Path .\Tests\WinCare.Integration.Tests.ps1, .\Tests\TestSuiteSafety.Tests.ps1, .\Tests\BaselineStabilization.Tests.ps1
 Invoke-Pester -Path .\Engine\LSDR\Tests\Unit, .\Engine\LSDR\Tests\Contract, .\Engine\LSDR\Tests\Safety
 .\Engine\LSDR\Tests\Inspector\Run-Tests.ps1
 
@@ -166,6 +167,7 @@ The internal LSDR engine remains independently invocable for programmatic/CLI us
 ## Security Model
 
 - Fail-closed SHA-256 verification of engine manifests, verifier scripts, and runtime files
+- SHA-256 verification establishes package content integrity against the pinned manifest; it is not publisher authenticity. Authenticode publisher authentication is an optional Signed-profile control requiring a trusted certificate
 - Trusted module discovery without executing module code
 - `Lsdr.Sqlite.dll` source-to-binary IL and P/Invoke (`System32\winsqlite3.dll`) provenance verified by `.\Engine\LSDR\Tools\Build-SqliteAdapter.ps1 -Verify`
 - Host execution policy preserved; WinCare never runs `Set-ExecutionPolicy`, never installs certificates, never modifies trust stores, and never removes Mark-of-the-Web markers
@@ -177,11 +179,12 @@ The internal LSDR engine remains independently invocable for programmatic/CLI us
 |------------------|---------|
 | `Desktop/` | WPF presentation layer, request orchestration, engine verification, settings, history, governed management |
 | `Engine/LSDR/` | Internal LSDR diagnostics & investigation engine (`Core/`, `Modules/`, `Profiles/`, `Rules/`, `Schemas/`, `Tools/`, `Tests/`) |
-| `Configuration/` | Feature and application catalogs (`Apps.json`, `Features.json`, `DefaultSettings.json`, `Languages/`) |
+| `Configuration/` | Feature and application catalogs (`Apps.json`, `Features.json`, `DefaultSettings.json`) |
+| `Packaging/` | Explicit release Package Manifest allowlist (separate from Feature Catalog and Active Test Manifest) |
 | `Tools/` | Unified build (`Build-WinCare.ps1`), static analysis (`Invoke-WinCareStaticAnalysis.ps1`), package verifier (`Test-WinCarePackage.ps1`) |
-| `Tests/` | Active WinCare integration, candidate, and STA WPF desktop qualification scripts |
-| `Docs/` | Coverage matrices and preserved historical qualification records |
-| `Legacy/Win11Debloat/` | Preserved upstream Win11Debloat reference (excluded from active execution and packages) |
+| `Tests/` | Active WinCare integration, safety, baseline, candidate, and STA WPF qualification scripts plus `ActiveTestManifest.json` |
+| `Docs/` | Coverage matrices, current candidate status, and preserved historical qualification records |
+| `Legacy/` | Excluded historical material: upstream Win11Debloat reference, retired carried assets, and the retired APNI archive |
 | `WinCare.ps1` / `Run.bat` | Product CLI/GUI entry point and Windows PowerShell 5.1 STA launcher |
 | `VERSION` | Single authoritative product version (`2.0.0-rc.2`) |
 

@@ -302,47 +302,65 @@ try {
         $null = [IO.Directory]::CreateDirectory($dirPath)
     }
 
-    $qualDoc = "Docs/Qualification/WinCare-$productVersion.md"
-    $packageFiles = @(
-        'VERSION',
-        'WinCare.ps1',
-        'Run.bat',
-        'LICENSE',
-        'NOTICE.md',
-        'README.md',
-        'RELEASE-NOTES.md',
-        'Configuration/Apps.json',
-        'Configuration/Features.json',
-        'Docs/Unified-UI-Coverage.md',
-        'Docs/Management-Coverage.md',
-        'Tools/Test-WinCarePackage.ps1',
-        'Tests/Test-WinCareDesktop.ps1',
-        'Tests/Test-WinCareCandidate.ps1',
-        'Tests/WinCare.Integration.Tests.ps1'
-    )
-    if (Test-Path -LiteralPath (Join-Path $root $qualDoc) -PathType Leaf) {
-        $packageFiles += $qualDoc
+    # 2a. Load the explicit package allowlist (separate from Feature Catalog and Active Test Manifest)
+    $packageManifestPath = Join-Path $root 'Packaging\PackageManifest.json'
+    if (-not (Test-Path -LiteralPath $packageManifestPath -PathType Leaf)) {
+        throw 'Packaging/PackageManifest.json is missing.'
     }
+    $packageManifest = Get-Content -LiteralPath $packageManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($packageManifest.schemaVersion -ne '1.0' -or @($packageManifest.sourceFiles).Count -eq 0 -or
+        @($packageManifest.trackedDirectories).Count -eq 0) {
+        throw 'Packaging/PackageManifest.json is invalid or empty.'
+    }
+    $packageFiles = @($packageManifest.sourceFiles | ForEach-Object { [string]$_ })
     foreach ($relFile in $packageFiles) {
+        if ([string]::IsNullOrWhiteSpace($relFile) -or $relFile -match '(^/|\\|:|(^|/)\.\.?(/|$))') {
+            throw "Unsafe package manifest source path: $relFile"
+        }
         $src = Join-Path $root $relFile
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+            throw "Package manifest source file is missing: $relFile"
+        }
         $dst = Join-Path $stage $relFile
         $null = [IO.Directory]::CreateDirectory((Split-Path $dst -Parent))
         Copy-Item -LiteralPath $src -Destination $dst -ErrorAction Stop
     }
-    $trackedDesktop = @(& git --literal-pathspecs -C $root ls-files -- Desktop)
-    if ($LASTEXITCODE -ne 0 -or $trackedDesktop.Count -eq 0) {
-        throw 'Cannot enumerate tracked Desktop/ files from Git.'
-    }
-    foreach ($relDesktop in $trackedDesktop) {
-        $src = Join-Path $root $relDesktop
-        $dst = Join-Path $stage $relDesktop
-        $null = [IO.Directory]::CreateDirectory((Split-Path $dst -Parent))
-        Copy-Item -LiteralPath $src -Destination $dst -ErrorAction Stop
+    foreach ($trackedDirectory in @($packageManifest.trackedDirectories | ForEach-Object { [string]$_ })) {
+        if ($trackedDirectory -notmatch '^(Desktop|Engine/LSDR)$') {
+            throw "Unsupported package manifest tracked directory: $trackedDirectory"
+        }
+        $trackedFiles = @(& git --literal-pathspecs -C $root ls-files -- $trackedDirectory)
+        if ($LASTEXITCODE -ne 0 -or $trackedFiles.Count -eq 0) {
+            throw "Cannot enumerate tracked $trackedDirectory/ files from Git."
+        }
+        foreach ($relTracked in $trackedFiles) {
+            $src = Join-Path $root $relTracked
+            $dst = Join-Path $stage $relTracked
+            $null = [IO.Directory]::CreateDirectory((Split-Path $dst -Parent))
+            Copy-Item -LiteralPath $src -Destination $dst -ErrorAction Stop
+        }
     }
 
     # 3. Extract the freshly built internal LSDR engine into Engine/LSDR
     $stagedEngine = Join-Path $stage 'Engine\LSDR'
     [IO.Compression.ZipFile]::ExtractToDirectory($lsdrZipPath, $stagedEngine)
+
+    # 3a. Enforce the package manifest's forbidden-path rules on every staged file
+    $forbiddenPrefixes = @($packageManifest.forbiddenPathPrefixes | ForEach-Object { [string]$_ })
+    $forbiddenRegexes = @($packageManifest.forbiddenPathRegexes | ForEach-Object { [string]$_ })
+    foreach ($stagedFile in @(Get-ChildItem -LiteralPath $stage -Recurse -File)) {
+        $relStaged = $stagedFile.FullName.Substring($stage.Length + 1).Replace('\', '/')
+        foreach ($prefix in $forbiddenPrefixes) {
+            if ($relStaged.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Package manifest forbids path: $relStaged"
+            }
+        }
+        foreach ($pattern in $forbiddenRegexes) {
+            if ([regex]::IsMatch($relStaged, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+                throw "Package manifest forbids path: $relStaged"
+            }
+        }
+    }
 
     # 4. Sign internal LSDR engine if Signed profile is requested
     $engineManifestName = 'PACKAGE-MANIFEST.json'

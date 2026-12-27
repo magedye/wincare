@@ -102,7 +102,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
           $cfg = New-PesterConfiguration
-          $cfg.Run.Path = @('./Tests/WinCare.Integration.Tests.ps1')
+          $cfg.Run.Path = @(
+            './Tests/WinCare.Integration.Tests.ps1',
+            './Tests/TestSuiteSafety.Tests.ps1',
+            './Tests/BaselineStabilization.Tests.ps1'
+          )
           $cfg.Run.Exit = $true
           $cfg.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $cfg
@@ -110,7 +114,7 @@ jobs:
   package-qualification:
     name: Clean Build, Integrity & Extracted-Package Qualification (PS 5.1 STA)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: [static-analysis, ps51-tests]
     steps:
       - name: Check out repository
@@ -138,6 +142,18 @@ jobs:
           if ($actualHash -ne $summary.sha256) { throw "ZIP SHA-256 mismatch: expected $($summary.sha256), got $actualHash" }
           Write-Output "Built $($summary.zipFileName) SHA256=$actualHash Files=$($summary.fileCount) Commit=$($summary.sourceCommit)"
           [IO.File]::AppendAllText($env:GITHUB_ENV, "WINCARE_ZIP=$($summary.artifact)`nWINCARE_RECEIPT=$($summary.receiptPath)`n", [Text.UTF8Encoding]::new($false))
+
+      - name: Verify deterministic packaging through a second clean build
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out2 = Join-Path $env:RUNNER_TEMP 'wincare-ci-pkg-double'
+          $second = & ./Tools/Build-WinCare.ps1 -OutputDirectory $out2 -DistributionProfile Standard -LocalCandidate
+          $first = Get-Content -LiteralPath $env:WINCARE_RECEIPT -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($first.sha256 -ne $second.sha256) {
+            throw "Non-deterministic package SHA-256: first=$($first.sha256) second=$($second.sha256)"
+          }
+          Write-Output "Deterministic double-build SHA256=$($second.sha256)"
 
       - name: Extract package independently and verify integrity
         shell: powershell
@@ -189,6 +205,65 @@ jobs:
           $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
           $out = & powershell.exe -STA -NoProfile -NonInteractive -File $testScript -AppRoot $env:WINCARE_EXTRACTED -EngineRoot $engineRoot -Profile Standard
           if ($LASTEXITCODE -ne 0) { throw "WPF STA desktop qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run WPF preferences qualification in STA Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCarePreferencesDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -EngineRoot $engineRoot
+          if ($LASTEXITCODE -ne 0) { throw "WPF preferences qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run WPF history qualification in STA Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCareHistoryDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -EngineRoot $engineRoot
+          if ($LASTEXITCODE -ne 0) { throw "WPF history qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run WinCare/LSDR shared SQLite interop qualification
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $out = & powershell.exe -NoProfile -NonInteractive -File ./Tests/Test-WinCareHistoryInterop.ps1 -AppRoot $env:WINCARE_EXTRACTED -EngineRoot $engineRoot -LsdrRoot $engineRoot
+          if ($LASTEXITCODE -ne 0) { throw "Shared SQLite interop qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run extracted-package candidate automation qualification
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-candidate-fixture-' + [guid]::NewGuid().ToString('N'))
+          $null = [IO.Directory]::CreateDirectory($fixture)
+          $out = & powershell.exe -NoProfile -NonInteractive -File ./Tests/Test-WinCareCandidate.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -Profile Standard
+          if ($LASTEXITCODE -ne 0) { throw "Candidate automation qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run unified WPF desktop qualification in STA Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-unified-fixture-' + [guid]::NewGuid().ToString('N'))
+          $null = [IO.Directory]::CreateDirectory($fixture)
+          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCareUnifiedDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -EngineRoot $engineRoot
+          if ($LASTEXITCODE -ne 0) { throw "Unified WPF desktop qualification failed (exit code $LASTEXITCODE)." }
+          Write-Output ($out -join "`n")
+
+      - name: Run governed management WPF qualification in STA Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
+          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-management-fixture-' + [guid]::NewGuid().ToString('N'))
+          $null = [IO.Directory]::CreateDirectory($fixture)
+          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCareManagementDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -EngineRoot $engineRoot
+          if ($LASTEXITCODE -ne 0) { throw "Governed management WPF qualification failed (exit code $LASTEXITCODE)." }
           Write-Output ($out -join "`n")
 
   ps7-compatibility:

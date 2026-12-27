@@ -47,6 +47,15 @@ foreach ($entry in @($manifest.files)) {
         $errors.Add("Unsafe manifest path: $rel")
         continue
     }
+    if ($rel -match '^(?i:Legacy|Scripts|Regfiles|Schemas|Packaging|my-inbox|dist|\.wincare-dev)/' -or
+        $rel -match '(?i)(^|/)Legacy/' -or
+        $rel -match '(?i)(^|/)Reference/' -or
+        $rel -match '(?i)(^|/)Retired-WinCare-Carried-Assets/' -or
+        $rel -match '(?i)(^|/)Apni[^/]*$' -or
+        $rel -match '^Docs/Qualification/(?:WinCare-|APNI-)') {
+        $errors.Add("Forbidden package path: $rel")
+        continue
+    }
     $key = $rel.ToLowerInvariant()
     if ($seen.ContainsKey($key)) {
         $errors.Add("Duplicate manifest path: $rel")
