@@ -197,7 +197,7 @@ if (-not $Focused) {
     $steps.Add(@{Name='Project attribution';Before={& $go projects; $inputBox.Text=$project; & $click};After={}})
     $steps.Add(@{Name='Local script inspection';Before={& $go 'script-inspection'; $inputBox.Text=$script; & $click};After={
         & $select 'Inspection details'
-        if ($evidence.Text -notmatch '"Executed":\s+false' -or (Test-Path -LiteralPath $sentinel)) { throw 'Script inspection boundary failed.' }
+        if ($evidence.Text -notmatch '(?im)^\s*Executed:\s+False\s*$' -or (Test-Path -LiteralPath $sentinel)) { throw 'Script inspection boundary failed.' }
     }})
     $steps.Add(@{Name='Engine verification';Before={& $go package; & $click};After={
         if (-not @($grid.Items | Where-Object Name -eq 'HashStatus' | Where-Object State -eq 'Passed').Count) { throw 'Package proof is missing.' }
