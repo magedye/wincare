@@ -33,6 +33,8 @@ Describe 'APNI decommissioning' {
         Test-Path -LiteralPath (Join-Path $script:repoRoot 'Legacy\APNI\Docs\Qualification\APNI-Foundation-Partial.md') | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $script:repoRoot 'Legacy\APNI\Tests\Inspector\Test-ApniAccounting.ps1') | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $script:repoRoot 'Legacy\APNI\Tools\Test-ApniEtwMeasurement.ps1') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:repoRoot 'Legacy\APNI\Tasks\apni-plan.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:repoRoot 'tasks\apni-plan.md') | Should -BeFalse
     }
 
     It 'contains no APNI references in active runtime, tooling, or active tests' {
