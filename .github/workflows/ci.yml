@@ -235,15 +235,44 @@ jobs:
           Write-Output ($out -join "`n")
 
       - name: Run extracted-package candidate automation qualification
+        timeout-minutes: 15
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-candidate-fixture-' + [guid]::NewGuid().ToString('N'))
+          $fixture = Join-Path $env:RUNNER_TEMP 'wincare-candidate-fixture'
           $null = [IO.Directory]::CreateDirectory($fixture)
+          $stdout = Join-Path $env:RUNNER_TEMP 'wincare-candidate-stdout.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'wincare-candidate-stderr.txt'
+          $progress = Join-Path $fixture 'workflow-progress.jsonl'
           $candidateScript = Join-Path $env:WINCARE_EXTRACTED 'Tests\Test-WinCareCandidate.ps1'
-          $out = & powershell.exe -NoProfile -NonInteractive -File $candidateScript -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -Profile Standard
-          if ($LASTEXITCODE -ne 0) { throw "Candidate automation qualification failed (exit code $LASTEXITCODE)." }
-          Write-Output ($out -join "`n")
+          $arguments = @('-NoProfile', '-NonInteractive', '-File', $candidateScript, '-AppRoot', $env:WINCARE_EXTRACTED, '-FixtureRoot', $fixture, '-Profile', 'Standard')
+          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $deadline = [DateTime]::UtcNow.AddMinutes(12)
+          $emitted = 0
+          while (-not $process.WaitForExit(5000)) {
+            if (Test-Path -LiteralPath $progress) {
+              $lines = @(Get-Content -LiteralPath $progress -ErrorAction SilentlyContinue)
+              if ($lines.Count -gt $emitted) {
+                $lines[$emitted..($lines.Count - 1)] | ForEach-Object { Write-Output "PROGRESS: $_" }
+                $emitted = $lines.Count
+              }
+            }
+            if ([DateTime]::UtcNow -ge $deadline) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              $null = $process.WaitForExit(10000)
+              break
+            }
+          }
+          if (Test-Path -LiteralPath $progress) {
+            $lines = @(Get-Content -LiteralPath $progress -ErrorAction SilentlyContinue)
+            if ($lines.Count -gt $emitted) {
+              $lines[$emitted..($lines.Count - 1)] | ForEach-Object { Write-Output "PROGRESS: $_" }
+            }
+          }
+          if (-not $process.HasExited) { throw 'Candidate automation qualification timed out after 12 minutes.' }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Output }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Output }
+          if ($process.ExitCode -ne 0) { throw "Candidate automation qualification failed (exit code $($process.ExitCode))." }
 
       - name: Run unified WPF desktop qualification in STA Windows PowerShell 5.1
         timeout-minutes: 15
