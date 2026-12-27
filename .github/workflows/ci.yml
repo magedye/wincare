@@ -262,7 +262,7 @@ jobs:
           $wrapperLines = @(
             '@echo off',
             ('powershell.exe -STA -NoProfile -NonInteractive -File "' + $script + '" -AppRoot "' + $env:WINCARE_EXTRACTED + '" -FixtureRoot "' + $fixture + '" -EngineRoot "' + $engineRoot + '" 1>"' + $stdout + '" 2>"' + $stderr + '"'),
-            ('echo %ERRORLEVEL%>"' + $exitFile + '"')
+            ('>"' + $exitFile + '" echo %ERRORLEVEL%')
           )
           [IO.File]::WriteAllText($wrapper, (($wrapperLines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
           $process = Start-Process -FilePath 'cmd.exe' -ArgumentList '/d', '/c', ('"' + $wrapper + '"') -PassThru -WindowStyle Hidden
@@ -312,7 +312,7 @@ jobs:
           $wrapperLines = @(
             '@echo off',
             ('powershell.exe -STA -NoProfile -NonInteractive -File "' + $script + '" -AppRoot "' + $env:WINCARE_EXTRACTED + '" -FixtureRoot "' + $fixture + '" -EngineRoot "' + $engineRoot + '" 1>"' + $stdout + '" 2>"' + $stderr + '"'),
-            ('echo %ERRORLEVEL%>"' + $exitFile + '"')
+            ('>"' + $exitFile + '" echo %ERRORLEVEL%')
           )
           [IO.File]::WriteAllText($wrapper, (($wrapperLines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
           $process = Start-Process -FilePath 'cmd.exe' -ArgumentList '/d', '/c', ('"' + $wrapper + '"') -PassThru -WindowStyle Hidden
