@@ -30,10 +30,14 @@ function Invoke-TestRequest {
     $allowed=if ($ExpectUnavailable) { @('Unavailable') } else { @('Completed','Partial') }
     $view=$null
     if ($packet.result -and $packet.result.PSObject.Properties['extensions']) { $view=$packet.result.extensions.inspector.view }
-    $row=[pscustomobject]@{Feature=$Feature;Status=$packet.status;ElapsedMs=$packet.elapsedMs;EngineView=$view;Expected=($packet.status -in $allowed)}
+    $engineErrors=@()
+    if ($packet.result -and $packet.result.PSObject.Properties['errors']) {
+        $engineErrors=@($packet.result.errors | ForEach-Object { [string]$_.code + ':' + [string]$_.message })
+    }
+    $row=[pscustomobject]@{Feature=$Feature;Status=$packet.status;ElapsedMs=$packet.elapsedMs;EngineView=$view;Expected=($packet.status -in $allowed);Message=$packet.message;ErrorCode=$packet.errorCode;EngineErrors=$engineErrors}
     $attempts.Add($row)
     [IO.File]::AppendAllText((Join-Path $FixtureRoot 'workflow-progress.jsonl'),($row | ConvertTo-Json -Compress)+[Environment]::NewLine)
-    if ($packet.status -notin $allowed) { Write-Warning "Unexpected status for $Feature : $($packet.status) $($packet.message)" }
+    if ($packet.status -notin $allowed) { Write-Warning ("Unexpected status for {0} : {1} message={2} errorCode={3} engineErrors={4}" -f $Feature,$packet.status,$packet.message,$packet.errorCode,($engineErrors -join '; ')) }
     return $packet
 }
 

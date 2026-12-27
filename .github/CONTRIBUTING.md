@@ -34,8 +34,9 @@ Thank you for your interest in contributing to **WinCare v2** (`magedye/wincare`
 4. Run the active Pester 5.x test suites under Windows PowerShell 5.1:
 
 ```powershell
+# Tests/ActiveTestManifest.json is the authoritative active test inventory.
 Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.999.999 -Force
-Invoke-Pester -Path .\Tests\WinCare.Integration.Tests.ps1
+Invoke-Pester -Path .\Tests\WinCare.Integration.Tests.ps1, .\Tests\TestSuiteSafety.Tests.ps1, .\Tests\BaselineStabilization.Tests.ps1
 Invoke-Pester -Path .\Engine\LSDR\Tests\Unit, .\Engine\LSDR\Tests\Contract, .\Engine\LSDR\Tests\Safety
 .\Engine\LSDR\Tests\Inspector\Run-Tests.ps1
 ```

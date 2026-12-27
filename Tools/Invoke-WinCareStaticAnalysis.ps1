@@ -5,8 +5,8 @@
 .DESCRIPTION
     1. Verifies Windows PowerShell 5.1 syntax parsing across all active WinCare
        Desktop, Tools, packaged Tests, and internal LSDR engine scripts.
-    2. Runs PSScriptAnalyzer (-Severity Error) on WinCare.ps1, Desktop/, Tools/,
-       and active WinCare test suites.
+    2. Runs PSScriptAnalyzer on WinCare.ps1, Desktop/, Tools/, and all active
+       WinCare tests, reporting findings by severity; Errors remain blocking.
     3. Runs the LSDR project static-analysis gate (Engine/LSDR/Tools/Invoke-LsdrStaticAnalysis.ps1).
     Excludes Legacy/, Engine/LSDR/Legacy/, Engine/LSDR/Reference/, dist/, and .wincare-dev/.
 #>
@@ -27,9 +27,7 @@ $parseTargets = @(
     (Join-Path $root 'WinCare.ps1'),
     (Join-Path $root 'Desktop'),
     (Join-Path $root 'Tools'),
-    (Join-Path $root 'Tests\WinCare.Integration.Tests.ps1'),
-    (Join-Path $root 'Tests\Test-WinCareDesktop.ps1'),
-    (Join-Path $root 'Tests\Test-WinCareCandidate.ps1'),
+    (Join-Path $root 'Tests'),
     (Join-Path $root 'Engine\LSDR\Core'),
     (Join-Path $root 'Engine\LSDR\Modules'),
     (Join-Path $root 'Engine\LSDR\Tools'),
@@ -82,26 +80,29 @@ finally {
     Remove-Item -LiteralPath $pathListFile -Force -ErrorAction SilentlyContinue
 }
 
-# 2. PSScriptAnalyzer on WinCare shell, tools, and active/packaged tests
+# 2. PSScriptAnalyzer on WinCare shell, tools, and all active tests.
+#    Findings are reported by severity; Errors remain blocking for WinCare.
 Import-Module PSScriptAnalyzer -ErrorAction Stop
 $wincareTargets = @(
     (Join-Path $root 'WinCare.ps1'),
     (Join-Path $root 'Desktop'),
     (Join-Path $root 'Tools'),
-    (Join-Path $root 'Tests\WinCare.Integration.Tests.ps1'),
-    (Join-Path $root 'Tests\Test-WinCareDesktop.ps1'),
-    (Join-Path $root 'Tests\Test-WinCareCandidate.ps1')
+    (Join-Path $root 'Tests')
 )
-$wincareIssues = @(
+$wincareAllIssues = @(
     foreach ($target in $wincareTargets) {
         if (Test-Path -LiteralPath $target) {
-            Invoke-ScriptAnalyzer -Path $target -Recurse -Severity Error
+            Invoke-ScriptAnalyzer -Path $target -Recurse
         }
     }
 )
-if ($wincareIssues.Count -gt 0) {
-    $wincareIssues | Select-Object RuleName, Severity, ScriptName, Line, Message | Format-Table -AutoSize | Out-String | Write-Warning
-    throw "PSScriptAnalyzer reported $($wincareIssues.Count) Error(s) in WinCare active code."
+$wincareErrors = @($wincareAllIssues | Where-Object { $_.Severity -eq 'Error' })
+$wincareWarnings = @($wincareAllIssues | Where-Object { $_.Severity -eq 'Warning' })
+$wincareInformation = @($wincareAllIssues | Where-Object { $_.Severity -eq 'Information' })
+Write-Output ("PSScriptAnalyzer WinCare active surface: Errors={0}; Warnings={1}; Information={2}" -f $wincareErrors.Count, $wincareWarnings.Count, $wincareInformation.Count)
+if ($wincareErrors.Count -gt 0) {
+    $wincareErrors | Select-Object RuleName, Severity, ScriptName, Line, Message | Format-Table -AutoSize | Out-String | Write-Warning
+    throw "PSScriptAnalyzer reported $($wincareErrors.Count) Error(s) in WinCare active code."
 }
 
 # 3. LSDR internal engine static-analysis gate (Errors + Warnings per LSDR settings)

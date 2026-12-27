@@ -40,7 +40,7 @@ $evidence=$window.FindName('Evidence')
 $filter=$window.FindName('Filter')
 $kinds=$window.FindName('Kinds')
 $receipt=[Collections.Generic.List[object]]::new()
-$state=@{Next=0;Pending=$false;Error=$null;Finished=$false;Sample=$null;Run1=$null;Run2=$null;Baseline=$null}
+$state=@{Next=0;Pending=$false;Error=$null;Finished=$false;Sample=$null;Run1=$null;Run2=$null;Baseline=$null;Record=$null}
 $watch=[Diagnostics.Stopwatch]::StartNew()
 $progress=Join-Path $fixture 'gui-progress.jsonl'
 $click={
@@ -155,11 +155,11 @@ if (-not $Focused) {
         & $go inventory; $window.Tag.Options.Source.SelectedItem='Processes'; & $click
     };After={
         & $select Process
-        $record=$grid.SelectedItem.Id
-        & $click InspectCurrent
-        if ($inputBox.Text -ne $record) { throw 'Current record identity was lost.' }
+        if (-not $grid.SelectedItem.Id) { throw 'Process record identity is missing.' }
+        $state.Record=[string]$grid.SelectedItem.Id
     }})
-    $steps.Add(@{Name='Inspect exact current record';Before={& $click};After={
+    $steps.Add(@{Name='Inspect exact current record';Before={& $click InspectCurrent};After={
+        if ($inputBox.Text -ne $state.Record) { throw 'Current record identity was lost.' }
         if (-not @($grid.Items | Where-Object Kind -eq 'Inspection details').Count) { throw 'Missing record inspection evidence.' }
     }})
     $steps.Add(@{Name='Export scoped snapshot';Before={& $go inventory; & $click Export};After={
@@ -197,7 +197,7 @@ if (-not $Focused) {
     $steps.Add(@{Name='Project attribution';Before={& $go projects; $inputBox.Text=$project; & $click};After={}})
     $steps.Add(@{Name='Local script inspection';Before={& $go 'script-inspection'; $inputBox.Text=$script; & $click};After={
         & $select 'Inspection details'
-        if ($evidence.Text -notmatch '"Executed":\s+false' -or (Test-Path -LiteralPath $sentinel)) { throw 'Script inspection boundary failed.' }
+        if ($evidence.Text -notmatch '(?im)^\s*Executed:\s+False\s*$' -or (Test-Path -LiteralPath $sentinel)) { throw 'Script inspection boundary failed.' }
     }})
     $steps.Add(@{Name='Engine verification';Before={& $go package; & $click};After={
         if (-not @($grid.Items | Where-Object Name -eq 'HashStatus' | Where-Object State -eq 'Passed').Count) { throw 'Package proof is missing.' }

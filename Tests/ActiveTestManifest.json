@@ -1,0 +1,152 @@
+{
+  "schemaVersion": "1.0",
+  "product": "WinCare",
+  "description": "Authoritative inventory of active WinCare and LSDR tests, their execution stage, CI applicability, and explicitly gated exclusions.",
+  "pester": [
+    {
+      "id": "wincare-integration",
+      "path": "Tests/WinCare.Integration.Tests.ps1",
+      "ci": true,
+      "ciMarker": "Tests/WinCare.Integration.Tests.ps1",
+      "stage": "source-and-extracted"
+    },
+    {
+      "id": "test-suite-safety",
+      "path": "Tests/TestSuiteSafety.Tests.ps1",
+      "ci": true,
+      "ciMarker": "Tests/TestSuiteSafety.Tests.ps1",
+      "stage": "source"
+    },
+    {
+      "id": "baseline-stabilization",
+      "path": "Tests/BaselineStabilization.Tests.ps1",
+      "ci": true,
+      "ciMarker": "Tests/BaselineStabilization.Tests.ps1",
+      "stage": "source"
+    },
+    {
+      "id": "lsdr-unit-contract-safety",
+      "paths": [
+        "Engine/LSDR/Tests/Unit",
+        "Engine/LSDR/Tests/Contract",
+        "Engine/LSDR/Tests/Safety"
+      ],
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Unit",
+      "stage": "source-and-ps7"
+    },
+    {
+      "id": "lsdr-integration",
+      "path": "Engine/LSDR/Tests/Integration",
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Integration",
+      "stage": "source-and-ps7"
+    },
+    {
+      "id": "lsdr-performance",
+      "path": "Engine/LSDR/Tests/Performance",
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Performance",
+      "stage": "source-and-ps7"
+    }
+  ],
+  "inspectorSelfTests": [
+    {
+      "id": "lsdr-inspector-selftest",
+      "path": "Engine/LSDR/Tests/Inspector/Run-Tests.ps1",
+      "ci": true,
+      "ciMarker": "Engine/LSDR/Tests/Inspector/Run-Tests.ps1",
+      "stage": "source"
+    }
+  ],
+  "harnesses": [
+    {
+      "id": "desktop",
+      "path": "Tests/Test-WinCareDesktop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareDesktop.ps1",
+      "requires": "STA Windows PowerShell 5.1",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "preferences",
+      "path": "Tests/Test-WinCarePreferencesDesktop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCarePreferencesDesktop.ps1",
+      "requires": "STA Windows PowerShell 5.1",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "history",
+      "path": "Tests/Test-WinCareHistoryDesktop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareHistoryDesktop.ps1",
+      "requires": "STA Windows PowerShell 5.1",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "history-interop",
+      "path": "Tests/Test-WinCareHistoryInterop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareHistoryInterop.ps1",
+      "requires": "Windows PowerShell 5.1; extracted engine lsdr.ps1",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "candidate",
+      "path": "Tests/Test-WinCareCandidate.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareCandidate.ps1",
+      "requires": "standard-user session; empty fixture directory",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "unified-desktop",
+      "path": "Tests/Test-WinCareUnifiedDesktop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareUnifiedDesktop.ps1",
+      "requires": "STA Windows PowerShell 5.1; empty fixture directory",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "management",
+      "path": "Tests/Test-WinCareManagementDesktop.ps1",
+      "stage": "extracted",
+      "ci": true,
+      "ciMarker": "Test-WinCareManagementDesktop.ps1",
+      "requires": "STA Windows PowerShell 5.1; empty fixture directory; default isolated fixture mode",
+      "applicableToBaseline": true
+    },
+    {
+      "id": "remaining",
+      "path": "Tests/Test-WinCareRemainingDesktop.ps1",
+      "stage": "targeted-host-fixtures",
+      "ci": false,
+      "requires": "targeted host fixture switches",
+      "applicableToBaseline": false,
+      "reason": "Default invocation selects no workflow; its switches mutate host state (service, AppX, registry, DNS, MSI, temp). Excluded from baseline scope by section 11."
+    },
+    {
+      "id": "service-qualification",
+      "path": "Tests/Invoke-WinCareServiceQualification.ps1",
+      "stage": "elevated",
+      "ci": false,
+      "requires": "explicitly elevated session",
+      "applicableToBaseline": false,
+      "reason": "Elevated operational testing is excluded from baseline scope by section 11."
+    }
+  ],
+  "helpers": [
+    "Tests/New-WinCareMsiFixture.ps1"
+  ],
+  "archivedObsolete": [
+    "Legacy/Retired-WinCare-Carried-Assets",
+    "Legacy/APNI"
+  ]
+}

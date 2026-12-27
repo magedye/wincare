@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "product": "WinCare",
+  "description": "Explicit allowlist for WinCare release-package payload. Separate from the Feature Catalog and the Active Test Manifest. The internal LSDR engine is added only from its own verified release archive.",
+  "sourceFiles": [
+    "VERSION",
+    "WinCare.ps1",
+    "Run.bat",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md",
+    "RELEASE-NOTES.md",
+    "Configuration/Apps.json",
+    "Configuration/Features.json",
+    "Docs/Unified-UI-Coverage.md",
+    "Docs/Management-Coverage.md",
+    "Docs/Qualification/CANDIDATE-STATUS.md",
+    "Packaging/PackageManifest.json",
+    "Tools/Test-WinCarePackage.ps1",
+    "Tests/Test-WinCareDesktop.ps1",
+    "Tests/Test-WinCareCandidate.ps1",
+    "Tests/WinCare.Integration.Tests.ps1"
+  ],
+  "trackedDirectories": [
+    "Desktop"
+  ],
+  "builtEngineRoot": "Engine/LSDR",
+  "forbiddenPathPrefixes": [
+    "Legacy/",
+    "Scripts/",
+    "Regfiles/",
+    "Schemas/",
+    "Docs/Qualification/WinCare-",
+    "Docs/Qualification/APNI-",
+    "Engine/LSDR/Reference/",
+    "my-inbox/",
+    ".wincare-dev/",
+    "dist/"
+  ],
+  "forbiddenPathRegexes": [
+    "(^|/)Legacy/",
+    "(^|/)Reference/",
+    "(^|/)Retired-WinCare-Carried-Assets/",
+    "(^|/)Apni[^/]*(/|$)"
+  ]
+}

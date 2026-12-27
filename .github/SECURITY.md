@@ -11,6 +11,12 @@ Only the latest release candidate / release and the `main` branch of `magedye/wi
 - Launchers inherit the host Windows PowerShell execution policy and never bypass execution policy, install certificates, modify trust stores, or remove downloaded-file markers automatically.
 - Mandatory secret redaction in reports, persistence, and error outputs cannot be disabled through user settings.
 
+### Package Integrity vs Publisher Authenticity
+
+- SHA-256 manifests and fail-closed hash verification establish **content integrity**: the extracted files match the pinned package manifest. They do not, by themselves, establish publisher authenticity, because an actor able to replace both the package and its manifest can produce a self-consistent replacement.
+- Publisher authenticity requires the optional **Signed** distribution profile, which enforces Authenticode signatures and requires an existing trusted code-signing certificate and host trust configuration. The Standard profile is unsigned.
+- Do not treat a verified Standard-package digest as proof of who built or authorized the package.
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability, please report it privately through GitHub. **Do not open a public issue.**

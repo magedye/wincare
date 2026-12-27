@@ -38,6 +38,31 @@ if ($ExpectedProfile -and $manifest.profile -ne $ExpectedProfile) {
     throw "Expected package profile '$ExpectedProfile', but manifest declares '$($manifest.profile)'."
 }
 
+# Load the package path policy from the packaged manifest itself (fail-closed single authority).
+$policyRel = 'Packaging/PackageManifest.json'
+$policyPath = Join-Path $root $policyRel
+if (-not (Test-Path -LiteralPath $policyPath -PathType Leaf)) {
+    throw "Required package policy manifest is missing: $policyRel"
+}
+$policyEntry = @($manifest.files) | Where-Object { [string]$_.path -eq $policyRel } | Select-Object -First 1
+if ($null -eq $policyEntry) {
+    throw "Package manifest must hash $policyRel."
+}
+$policyItem = Get-Item -LiteralPath $policyPath -Force
+if (($policyItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw "Reparse point detected: $policyRel"
+}
+if ($policyItem.Length -ne [long]$policyEntry.sizeBytes -or
+    (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash -ne ([string]$policyEntry.sha256).ToUpperInvariant()) {
+    throw "Package policy manifest hash or size mismatch: $policyRel"
+}
+$packagePolicy = [IO.File]::ReadAllText($policyPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
+$forbiddenPrefixes = @($packagePolicy.forbiddenPathPrefixes | ForEach-Object { [string]$_ })
+$forbiddenRegexes = @($packagePolicy.forbiddenPathRegexes | ForEach-Object { [string]$_ })
+if ($packagePolicy.schemaVersion -ne '1.0' -or $forbiddenPrefixes.Count -eq 0 -or $forbiddenRegexes.Count -eq 0) {
+    throw 'Package policy manifest is invalid or empty.'
+}
+
 $errors = [System.Collections.Generic.List[string]]::new()
 $seen = @{}
 
@@ -45,6 +70,19 @@ foreach ($entry in @($manifest.files)) {
     $rel = [string]$entry.path
     if ([string]::IsNullOrWhiteSpace($rel) -or $rel -match '(^/|\\|:|(^|/)\.\.?(/|$))') {
         $errors.Add("Unsafe manifest path: $rel")
+        continue
+    }
+    $forbidden = $false
+    foreach ($prefix in $forbiddenPrefixes) {
+        if ($rel.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $forbidden = $true; break }
+    }
+    if (-not $forbidden) {
+        foreach ($pattern in $forbiddenRegexes) {
+            if ([regex]::IsMatch($rel, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) { $forbidden = $true; break }
+        }
+    }
+    if ($forbidden) {
+        $errors.Add("Forbidden package path: $rel")
         continue
     }
     $key = $rel.ToLowerInvariant()

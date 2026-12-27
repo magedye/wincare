@@ -5,7 +5,7 @@ PowerShell toolkit for collecting structured system diagnostics, correlating
 related findings, storing scan history, generating reports, and running a small
 allowlisted set of atomic remediations.
 
-> **Current status:** engineering MVP `0.1.0`. The diagnostic path is implemented
+> **Current status:** internal engine release `0.3.0`. The diagnostic path is implemented
 > and has been exercised on Windows PowerShell 5.1. The project is **not yet
 > production-ready**: live remediation validation, disposable-VM evidence,
 > integration/performance test layers, and several implementation gaps listed
@@ -41,7 +41,7 @@ allowlisted set of atomic remediations.
 
 ## Requirements
 
-- x64 Windows 10 22H2 (build 19045 or later) or Windows 11.
+- Windows 11 (qualified on Windows 11 builds 26100/26200). Windows 10 is not yet qualified.
 - Windows PowerShell 5.1 (`powershell.exe`) for the supported runtime.
 - Permission to write to `%LOCALAPPDATA%\LSDR`, or to a directory supplied with
   `-DataPath`.
@@ -457,8 +457,8 @@ historical verification record.
 ## Known limitations
 
 - No live remediation execution or disposable Windows VM safety evidence.
-- No Integration, Performance, or fixture-based test suites; those directories
-  are not implemented.
+- Integration and Performance Pester suites are included in the active test
+  manifest and CI; real Windows provider/host qualification remains partial.
 - `Maintenance` is a no-op, so configured run/audit/raw retention is not
   automatic.
 - `Developer` mode currently does not load the configured external developer

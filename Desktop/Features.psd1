@@ -56,7 +56,7 @@
     SupportedRoutes = @(
         'Dashboard','Favorites','HistoryData','Settings','Readiness','System','Diagnostics','Scenario',
         'DiagnosticCatalog','Runs','Run','Baseline','CompareRuns','Resources','Scan','Search','History',
-        'Watch','Projects','Network','Apni','Port','Connections','Inspect','OpenSnapshot','Srum','Applications',
+        'Watch','Projects','Network','Port','Connections','Inspect','OpenSnapshot','Srum','Applications',
         'Workspace','ProjectPackages','Report','Compare','Package','Management','Startup','Tasks',
         'Services','CleanupReview','TemporaryFiles','SettingsWin','Maintenance','ActionPreview',
         'ActionApply','ActionHistory'
