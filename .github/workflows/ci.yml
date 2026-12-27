@@ -246,26 +246,74 @@ jobs:
           Write-Output ($out -join "`n")
 
       - name: Run unified WPF desktop qualification in STA Windows PowerShell 5.1
+        timeout-minutes: 15
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
-          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-unified-fixture-' + [guid]::NewGuid().ToString('N'))
+          $fixture = Join-Path $env:RUNNER_TEMP 'wincare-unified-fixture'
           $null = [IO.Directory]::CreateDirectory($fixture)
-          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCareUnifiedDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -EngineRoot $engineRoot
-          if ($LASTEXITCODE -ne 0) { throw "Unified WPF desktop qualification failed (exit code $LASTEXITCODE)." }
-          Write-Output ($out -join "`n")
+          $stdout = Join-Path $env:RUNNER_TEMP 'wincare-unified-stdout.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'wincare-unified-stderr.txt'
+          $progress = Join-Path $fixture 'gui-progress.jsonl'
+          $script = Join-Path (Get-Location) 'Tests\Test-WinCareUnifiedDesktop.ps1'
+          $arguments = @('-STA', '-NoProfile', '-NonInteractive', '-File', $script, '-AppRoot', $env:WINCARE_EXTRACTED, '-FixtureRoot', $fixture, '-EngineRoot', $engineRoot)
+          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $deadline = [DateTime]::UtcNow.AddMinutes(12)
+          $emitted = 0
+          while (-not $process.WaitForExit(5000)) {
+            if (Test-Path -LiteralPath $progress) {
+              $lines = @(Get-Content -LiteralPath $progress -ErrorAction SilentlyContinue)
+              if ($lines.Count -gt $emitted) {
+                $lines[$emitted..($lines.Count - 1)] | ForEach-Object { Write-Output "PROGRESS: $_" }
+                $emitted = $lines.Count
+              }
+            }
+            if ([DateTime]::UtcNow -ge $deadline) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              $null = $process.WaitForExit(10000)
+              break
+            }
+          }
+          if (-not $process.HasExited) { throw 'Unified WPF desktop qualification timed out after 12 minutes.' }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Output }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Output }
+          if ($process.ExitCode -ne 0) { throw "Unified WPF desktop qualification failed (exit code $($process.ExitCode))." }
 
       - name: Run governed management WPF qualification in STA Windows PowerShell 5.1
+        timeout-minutes: 15
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $engineRoot = Join-Path $env:WINCARE_EXTRACTED 'Engine\LSDR'
-          $fixture = Join-Path $env:RUNNER_TEMP ('wincare-management-fixture-' + [guid]::NewGuid().ToString('N'))
+          $fixture = Join-Path $env:RUNNER_TEMP 'wincare-management-fixture'
           $null = [IO.Directory]::CreateDirectory($fixture)
-          $out = & powershell.exe -STA -NoProfile -NonInteractive -File ./Tests/Test-WinCareManagementDesktop.ps1 -AppRoot $env:WINCARE_EXTRACTED -FixtureRoot $fixture -EngineRoot $engineRoot
-          if ($LASTEXITCODE -ne 0) { throw "Governed management WPF qualification failed (exit code $LASTEXITCODE)." }
-          Write-Output ($out -join "`n")
+          $stdout = Join-Path $env:RUNNER_TEMP 'wincare-management-stdout.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'wincare-management-stderr.txt'
+          $progress = Join-Path $fixture 'gui-progress.jsonl'
+          $script = Join-Path (Get-Location) 'Tests\Test-WinCareManagementDesktop.ps1'
+          $arguments = @('-STA', '-NoProfile', '-NonInteractive', '-File', $script, '-AppRoot', $env:WINCARE_EXTRACTED, '-FixtureRoot', $fixture, '-EngineRoot', $engineRoot)
+          $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $deadline = [DateTime]::UtcNow.AddMinutes(12)
+          $emitted = 0
+          while (-not $process.WaitForExit(5000)) {
+            if (Test-Path -LiteralPath $progress) {
+              $lines = @(Get-Content -LiteralPath $progress -ErrorAction SilentlyContinue)
+              if ($lines.Count -gt $emitted) {
+                $lines[$emitted..($lines.Count - 1)] | ForEach-Object { Write-Output "PROGRESS: $_" }
+                $emitted = $lines.Count
+              }
+            }
+            if ([DateTime]::UtcNow -ge $deadline) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              $null = $process.WaitForExit(10000)
+              break
+            }
+          }
+          if (-not $process.HasExited) { throw 'Governed management WPF qualification timed out after 12 minutes.' }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Output }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Output }
+          if ($process.ExitCode -ne 0) { throw "Governed management WPF qualification failed (exit code $($process.ExitCode))." }
 
   ps7-compatibility:
     name: Supplementary PowerShell 7 Engine Compatibility
