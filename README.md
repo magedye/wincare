@@ -8,7 +8,7 @@ Local-first Windows system diagnostics, investigation, maintenance, and historic
 
 ## Overview
 
-WinCare v2 is a unified Windows management, diagnostics, investigation, maintenance, and historical-data-management product. It consolidates **WinCare 4.x** (desktop shell and automation interface) and **LSDR 0.x** (internal diagnostics engine) into one authoritative source repository (`magedye/wincare`) with one authoritative product version (`VERSION`, currently `2.0.0-rc.2`).
+WinCare v2 is a unified Windows management, diagnostics, investigation, maintenance, and historical-data-management product. It consolidates **WinCare 4.x** (desktop shell and automation interface) and **LSDR 0.x** (internal diagnostics engine) into one authoritative source repository (`magedye/wincare`) with one authoritative product version (`VERSION`, currently `2.0.0-rc.3`).
 
 The product is **local-first**, **read-only by default**, and targets **Windows PowerShell 5.1**. There is no resident service, no network dependency, and no persistent background monitoring.
 
@@ -51,11 +51,11 @@ WinCare enforces fail-closed engine integrity verification in **both** execution
 
 ### Standard Distribution (default)
 
-`WinCare-2.0.0-rc.2-Standard.zip` — unsigned scripts verified by SHA-256 (`WINCARE-MANIFEST.json` and `Engine/LSDR/PACKAGE-MANIFEST.json`). No signing certificate is required.
+`WinCare-2.0.0-rc.3-Standard.zip` — unsigned scripts verified by SHA-256 (`WINCARE-MANIFEST.json` and `Engine/LSDR/PACKAGE-MANIFEST.json`). No signing certificate is required.
 
 ### Optional Signed Distribution
 
-`WinCare-2.0.0-rc.2-Signed.zip` — built only when an explicit `-DistributionProfile Signed -SignerThumbprint <40-hex>` is supplied using an already available local Code Signing certificate. Enforces Authenticode verification and AllSigned readiness without generating, installing, or modifying certificates or host trust stores.
+`WinCare-2.0.0-rc.3-Signed.zip` — built only when an explicit `-DistributionProfile Signed -SignerThumbprint <40-hex>` is supplied using an already available local Code Signing certificate. Enforces Authenticode verification and AllSigned readiness without generating, installing, or modifying certificates or host trust stores.
 
 ## Launch Instructions
 
@@ -92,14 +92,14 @@ Invoke-Pester -Path .\Engine\LSDR\Tests\Unit, .\Engine\LSDR\Tests\Contract, .\En
 .\Tools\Build-WinCare.ps1 -OutputDirectory C:\Temp\wincare-build -LocalCandidate
 
 # Extract and verify integrity independently of the source checkout
-Expand-Archive -LiteralPath C:\Temp\wincare-build\WinCare-2.0.0-rc.2-Standard.zip -DestinationPath C:\Temp\wincare-app
+Expand-Archive -LiteralPath C:\Temp\wincare-build\WinCare-2.0.0-rc.3-Standard.zip -DestinationPath C:\Temp\wincare-app
 .\Tools\Test-WinCarePackage.ps1 -PackageRoot C:\Temp\wincare-app -ExpectedProfile Standard
 ```
 
 ### From an Extracted Package
 
 1. Verify the ZIP SHA-256 against the release checksum or `.manifest.json` receipt.
-2. Extract `WinCare-2.0.0-rc.2-Standard.zip` to a local directory.
+2. Extract `WinCare-2.0.0-rc.3-Standard.zip` to a local directory.
 3. Run `.\Tools\Test-WinCarePackage.ps1 -PackageRoot . -ExpectedProfile Standard` to verify package and engine integrity.
 4. Launch the WPF desktop console with `.\Run.bat` (or `.\WinCare.ps1` in STA Windows PowerShell 5.1), or run bounded CLI automation queries with `.\WinCare.ps1 -Feature <id>`. No source checkout is required.
 
@@ -186,7 +186,7 @@ The internal LSDR engine remains independently invocable for programmatic/CLI us
 | `Docs/` | Coverage matrices, current candidate status, and preserved historical qualification records |
 | `Legacy/` | Excluded historical material: upstream Win11Debloat reference, retired carried assets, and the retired APNI archive |
 | `WinCare.ps1` / `Run.bat` | Product CLI/GUI entry point and Windows PowerShell 5.1 STA launcher |
-| `VERSION` | Single authoritative product version (`2.0.0-rc.2`) |
+| `VERSION` | Single authoritative product version (`2.0.0-rc.3`) |
 
 ## Contribution Guidance
 
@@ -198,4 +198,4 @@ MIT License for owner-controlled code. See [LICENSE](LICENSE) and [NOTICE.md](NO
 
 ## Transition from Previous Releases
 
-WinCare v2 consolidates WinCare 4.x and LSDR 0.x under one product version line (`2.0.0-rc.2`). Previous version identifiers (`4.2.0-rc.4`, `4.3.0-rc.1`, `0.2.0-rc.7`, `0.3.0-rc.2`) remain preserved in Git history, tags, and historical records.
+WinCare v2 consolidates WinCare 4.x and LSDR 0.x under one product version line (`2.0.0-rc.3`). Previous version identifiers (`4.2.0-rc.4`, `4.3.0-rc.1`, `0.2.0-rc.7`, `0.3.0-rc.2`) remain preserved in Git history, tags, and historical records.

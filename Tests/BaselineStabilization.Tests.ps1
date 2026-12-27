@@ -205,7 +205,7 @@ Describe 'Packaging integrity' {
         $policyItem = Get-Item -LiteralPath $policyFile
         $manifest = [ordered]@{
             schemaVersion = '1.0'
-            productVersion = '2.0.0-rc.2'
+            productVersion = '2.0.0-rc.3'
             profile = 'Standard'
             sourceCommit = ('0' * 40)
             engineRelease = '0.3.0'
