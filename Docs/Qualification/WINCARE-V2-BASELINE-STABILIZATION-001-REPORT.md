@@ -76,7 +76,7 @@
 | 4 | Windows PowerShell 5.1 active Pester combined | CI PS 5.1 qualification | 40 passed, 0 failed |
 | 5 | LSDR Pester Unit/Contract/Safety + Integration/Performance (PS 5.1) | CI PS 5.1 qualification | 276 passed, 0 failed |
 | 6 | LSDR Pester suites (PS 7) | CI PS 7 job | 276 passed, 0 failed |
-| 7 | Inspector self-test | CI PS 5.1 qualification | 259 passed, 0 failed, 76 files parsed (local run earlier: 266 passed) |
+| 7 | Inspector self-test | CI PS 5.1 qualification | 259 passed, 0 failed, 76 files parsed (local host policy RemoteSigned ran 7 additional conditional `Test-HostSigning` host-fixture assertions: 266 passed total) |
 | 8 | Static analysis + PS 5.1 parse | CI static job + local | 101 files parsed; 0 errors; PSScriptAnalyzer WinCare Errors=0, Warnings=43, Information=69; LSDR 9 paths, 0 issues |
 | 9 | Deterministic clean build | Hosted CI double build + local clean clone | identical SHA-256 `17DB892B...` |
 | 10 | Extracted package integrity | CI + local `Test-WinCarePackage.ps1` | valid, 164 payload files, HashStatus Passed |
@@ -122,7 +122,7 @@ SHA-256 manifests and fail-closed hash verification establish **content integrit
 ## 11. Remaining Limitations and Unresolved Risks
 
 - Elevated remediation, live ETW/watch capture under Administrator, Signed/AllSigned distribution, Windows 10, RC.3 operational qualification, and GA remain unqualified.
-- `Test-WinCareRemainingDesktop.ps1` (targeted host-mutating fixtures) and `Invoke-WinCareServiceQualification.ps1` (elevated) remain out of baseline scope and unexecuted.
+- `Test-WinCareRemainingDesktop.ps1` and `Invoke-WinCareServiceQualification.ps1` remain out of baseline scope and unexecuted: Remaining defaults to no workflow, its service/AppX/registry/DNS/MSI/temp modes require targeted host fixtures, and its TypeScript mode requires external Node/tsc tooling; ServiceQualification requires elevation. Both were classified `applicableToBaseline:false` in the initial manifest before CI runs, consistent with assignment §11 (not retrospective reclassification).
 - PSScriptAnalyzer 43 warnings / 69 information findings: 21 singular-noun and 2 approved-verb naming-only; 17 ShouldProcess warnings apply to internal primitives invoked only via governed `Actions.psm1` apply path (governance verified); 3 automatic-variable assignments (`$matches` in build helper, `-Profile` in tests) have no observed functional effect. No material security/functional finding.
 - Desktop monolith refactor and performance/UX optimization remain deferred.
 - Residual `history` route variance observed once on hosted CI (see §7); not reproducible in final run.
