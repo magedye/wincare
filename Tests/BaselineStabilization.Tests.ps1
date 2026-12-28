@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Regression guards for WINCARE-V2-BASELINE-STABILIZATION-001.
@@ -205,7 +205,7 @@ Describe 'Packaging integrity' {
         $policyItem = Get-Item -LiteralPath $policyFile
         $manifest = [ordered]@{
             schemaVersion = '1.0'
-            productVersion = '2.0.0-rc.3'
+            productVersion = '2.0.0-rc.4'
             profile = 'Standard'
             sourceCommit = ('0' * 40)
             engineRelease = '0.3.0'
