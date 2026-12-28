@@ -1,5 +1,26 @@
 # WinCare v2 Changelog
 
+## [2.0.0-rc.4] - Diagnostic Intelligence & Actionability
+
+Diagnostic accuracy, evidence fidelity, and actionability improvements based on owner-side execution findings, published as a pre-release candidate (unsigned Standard profile; not GA).
+
+- **Release identity**: `VERSION` advanced to `2.0.0-rc.4`; historical `2.0.0-rc.3` and `2.0.0-rc.2` tags and qualification records preserved unchanged.
+- **CPU semantics**: Cumulative process CPU share (`KernelModeTime + UserModeTime` over process lifetime) is now explicitly separated from sampled interval process utilization; `PROC.HighCpu` is a neutral lifetime-attribution observation and no longer infers runaway behavior from cumulative share.
+- **Correlation evidence**: C005/C007/C008/C009/C010 require target-aware, time-aligned evidence; seven-day event aggregates no longer support 72-hour temporal claims, pending reboot/unrelated stopped services no longer imply update failures, and correlation findings carry assertion type, source identifiers, observation windows, and propagated data quality.
+- **Data quality**: Event-log and Windows Update collectors distinguish observed-zero queries from access-denied/unsupported/failed queries; unavailable values are reported as `Unknown` and module status reflects incomplete metrics.
+- **Provenance**: Runtime product version resolves authoritative `VERSION` (`2.0.0-rc.4`) while reporting internal LSDR engine release `0.3.0` separately; obsolete `0.2.0` active metadata removed.
+- **Disk and recommendations**: Target-aware `ClearSafeTempFiles` recommendations are limited to the current-user temp-root volume, with read-only bounded storage summaries, estimated-vs-observed-vs-actual space distinctions, deduplicated recommendations retaining related findings, and enriched expected benefit/prerequisites/verification fields.
+- **Service and crash context**: Stopped-service findings distinguish observed state from confirmed failure and include startup/application/dependency/failure-event context; application crashes are grouped by application, faulting module, exception code, and timestamps.
+- **Presentation and verification**: CLI and Desktop evidence views expose data quality, assertion type, and enriched recommendation fields; sanitized regression coverage added under `Engine/LSDR/Tests/Unit/DiagnosticIntelligence.Tests.ps1`.
+
+### Historical Version Lineage Preserved
+- WinCare `2.0.0-rc.3` (qualified candidate at `b9526cb`; annotated tag `v2.0.0-rc.3`; local candidate records retained)
+- WinCare `2.0.0-rc.2` (published prerelease tag `v2.0.0-rc.2` at `5bc7547`; local consolidated candidate records retained)
+- WinCare `4.2.0-rc.4`
+- WinCare `4.3.0-rc.1`
+- LSDR `0.2.0-rc.7`
+- LSDR `0.3.0-rc.2`
+
 ## [2.0.0-rc.3] - Baseline Stabilization & Operational Qualification
 
 Consolidates the independently accepted baseline stabilization and prepares the bounded RC.3 operational qualification candidate.

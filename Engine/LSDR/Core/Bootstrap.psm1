@@ -95,6 +95,83 @@ function Get-LsdrPowerShellInfo {
     }
 }
 
+function Get-LsdrRuntimeEngineVersion {
+    <#
+    .SYNOPSIS
+        Returns the internal LSDR engine release identifier.
+    .DESCRIPTION
+        The LSDR engine release is distinct from the WinCare product version
+        (root VERSION). Contracts/TrustedModules are authoritative for the
+        engine release when loaded; this helper also works during early
+        bootstrap before Contracts is imported.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    $contractsCommand = Get-Command -Name 'Get-LsdrProductVersion' -ErrorAction SilentlyContinue
+    if ($null -ne $contractsCommand) {
+        try {
+            $version = [string](& $contractsCommand)
+            if ($version -match '^\d+\.\d+\.\d+(?:-rc\.\d+)?$') { return $version }
+        }
+        catch {
+            $null = $_.Exception
+        }
+    }
+
+    $trustedPath = Join-Path $PSScriptRoot 'TrustedModules.psd1'
+    if (Test-Path -LiteralPath $trustedPath -PathType Leaf) {
+        try {
+            $trusted = Import-PowerShellDataFile -LiteralPath $trustedPath -ErrorAction Stop
+            if ($null -ne $trusted -and -not [string]::IsNullOrWhiteSpace([string]$trusted.ProductVersion)) {
+                return [string]$trusted.ProductVersion
+            }
+        }
+        catch {
+            $null = $_.Exception
+        }
+    }
+    return '0.3.0'
+}
+
+function Get-LsdrRuntimeProductVersion {
+    <#
+    .SYNOPSIS
+        Resolves the enclosing product version (WinCare VERSION) when present.
+    .DESCRIPTION
+        WinCare packages and source checkouts carry the authoritative product
+        version in root VERSION. The LSDR engine can also be invoked standalone
+        without an enclosing product, in which case callers fall back to the
+        LSDR engine release (0.3.0).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    $cursor = $PSScriptRoot
+    for ($level = 0; $level -lt 6; $level++) {
+        if ([string]::IsNullOrWhiteSpace($cursor)) { break }
+        $candidate = Join-Path $cursor 'VERSION'
+        try {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $item = Get-Item -LiteralPath $candidate -Force -ErrorAction Stop
+                if ((($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) -and $item.Length -le 128) {
+                    $value = ([System.IO.File]::ReadAllText($candidate, [System.Text.Encoding]::UTF8)).Trim()
+                    if ($value -match '^\d+\.\d+\.\d+(?:-rc\.\d+)?$') { return $value }
+                }
+            }
+        }
+        catch {
+            $null = $_.Exception
+        }
+        $parent = Split-Path -Path $cursor -Parent
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cursor) { break }
+        $cursor = $parent
+    }
+    return $null
+}
+
 function Initialize-LsdrRuntime {
     <#
     .SYNOPSIS
@@ -170,6 +247,13 @@ function Initialize-LsdrRuntime {
         }
     }
 
+    # ProductVersion identifies the enclosing WinCare product (root VERSION)
+    # and falls back to the internal LSDR engine release when run standalone.
+    # EngineVersion always identifies the internal LSDR Toolkit release.
+    $engineVersion = Get-LsdrRuntimeEngineVersion
+    $productVersion = Get-LsdrRuntimeProductVersion
+    if ([string]::IsNullOrWhiteSpace($productVersion)) { $productVersion = $engineVersion }
+
     $context = [PSCustomObject]@{
         RunId          = $runId
         Mode           = $Mode
@@ -188,7 +272,8 @@ function Initialize-LsdrRuntime {
         UserId         = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
         MachineName    = $env:COMPUTERNAME
         IsSupported    = $platform.IsSupported
-        ProductVersion = '0.2.0'
+        ProductVersion = $productVersion
+        EngineVersion  = $engineVersion
     }
 
     return $context

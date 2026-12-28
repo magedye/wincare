@@ -1,4 +1,16 @@
-# WinCare 2.0.0-rc.3
+# WinCare 2.0.0-rc.4
+
+WinCare `2.0.0-rc.4` is the diagnostic-intelligence and actionability pre-release candidate (unsigned Standard profile; not GA).
+
+- **Diagnostic semantics**: separates cumulative CPU attribution from sampled interval utilization; requires target-aware and time-aligned evidence for correlation rules; prevents seven-day event aggregates from supporting 72-hour temporal claims; prevents pending reboot or unrelated stopped services from implying Windows Update failures.
+- **Data quality and provenance**: classifies observed-zero versus unavailable/failed event queries, propagates incomplete data quality to module status, separates product `VERSION` from internal LSDR engine release, and removes obsolete active `0.2.0` metadata.
+- **Target-aware disk and recommendations**: limits `ClearSafeTempFiles` to the current-user temp-root volume, provides bounded read-only storage summaries, distinguishes estimated vs observed vs actually reclaimed space, deduplicates recommendations while retaining related findings, and exposes expected benefit/prerequisites/action mode/evidence.
+- **Service and crash context**: distinguishes observed stopped services from confirmed failures with dependency/failure-event context; groups application crashes by application, faulting module, exception code, and timestamps.
+- **Scope limitations**: elevated remediation, live ETW/watch under Administrator, Signed/AllSigned distribution, Windows 10, Remaining/ServiceQualification targeted scenarios, and GA readiness remain unqualified. This release candidate is a GitHub Pre-release, not GA approval.
+
+---
+
+# WinCare 2.0.0-rc.3 (Historical)
 
 WinCare `2.0.0-rc.3` is the baseline-stabilized RC.3 operational qualification candidate (unpublished, unsigned Standard profile; not GA).
 

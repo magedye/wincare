@@ -202,12 +202,15 @@ Describe 'DiagnosticsEngine Correlation Rules' {
             $result.Count | Should -Be 0
         }
 
-        It 'Raises C001 when CPU and a real per-process CPU-dominance finding coexist without kernel evidence' {
+        It 'Raises C001 only when CPU pressure and matching sampled per-process utilization coexist without kernel evidence' {
             $findings = @(
-                [PSCustomObject]@{ status = 'Finding'; category = 'CPU'; ruleId = 'CPU.Total.High'; moduleId = 'LSDR.DIAG.CpuKernel'; title = 'CPU high'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
-                [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'PROC.HighCpu'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Process heavy'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
+                [PSCustomObject]@{ status = 'Finding'; category = 'CPU'; ruleId = 'CPU.Total.High'; moduleId = 'LSDR.DIAG.CpuKernel'; title = 'CPU high'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
+                [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'PROC.HighCpu'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Process heavy'; summary = 's'; severity = 'Low'; targetKey = '1|2026-01-01T00:00:00.000Z'; evidence = @() }
             )
-            $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
+            $metrics = @(
+                [PSCustomObject]@{ metricId = 'cpu.process.1.percent'; targetKey = '1|2026-01-01T00:00:00.000Z'; value = 20; unit = 'Percent'; dataQuality = 'Complete'; aggregation = 'Average'; sampleStartUtc = $null; sampleEndUtc = $null }
+            )
+            $result = Invoke-LsdrCorrelation -Findings $findings -Metrics $metrics
             ($result | Where-Object { $_.ruleId -eq 'C001' } | Measure-Object).Count | Should -Be 1
         }
 
@@ -256,8 +259,8 @@ Describe 'DiagnosticsEngine Correlation Rules' {
             (Invoke-LsdrCorrelation -Findings $cpuHogOnly -Metrics @() | Where-Object { $_.ruleId -eq 'C009' }).Count | Should -Be 0
 
             $serviceFailure = @(
-                [PSCustomObject]@{ status = 'Finding'; category = 'Update'; ruleId = 'UPD.FailureCluster'; moduleId = 'LSDR.DIAG.WindowsUpdate'; title = 'Update fail'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
-                [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'SVC.AutoStopped'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Stopped'; summary = 's'; severity = 'Medium'; targetKey = 'Host' }
+                [PSCustomObject]@{ status = 'Finding'; category = 'Update'; ruleId = 'UPD.FailureCluster'; moduleId = 'LSDR.DIAG.WindowsUpdate'; title = 'Update fail'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
+                [PSCustomObject]@{ status = 'Finding'; category = 'ProcessService'; ruleId = 'SVC.AutoStopped'; moduleId = 'LSDR.DIAG.ProcessService'; title = 'Stopped with failure'; summary = 's'; severity = 'High'; targetKey = 'wuauserv'; evidence = @(); extensions = [PSCustomObject]@{ failureConfirmed = $true } }
             )
             @(Invoke-LsdrCorrelation -Findings $serviceFailure -Metrics @() | Where-Object { $_.ruleId -eq 'C009' }).Count | Should -Be 1
         }
@@ -298,23 +301,26 @@ Describe 'DiagnosticsEngine Correlation Rules' {
             ($result | Where-Object { $_.ruleId -eq 'C007' }).Count | Should -Be 0
         }
 
-        It 'Does correlate a recent crash finding with live CPU pressure' {
-            $recentTimestamp = [System.DateTime]::UtcNow.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        It 'Does correlate a recent timestamped crash finding with timestamped CPU pressure inside an aligned window' {
+            $now = [System.DateTime]::UtcNow
+            $recentTimestamp = $now.AddHours(-2).ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            $windowStart = $now.AddHours(-4).ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            $nowTimestamp = $now.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
             $findings = @(
-                [PSCustomObject]@{ status = 'Finding'; category = 'EventCrash'; ruleId = 'EVT.BugCheck'; moduleId = 'LSDR.DIAG.EventCrash'; title = 'BSOD'; summary = 's'; severity = 'High'; targetKey = 'Host'; evidence = @(); temporalContext = [PSCustomObject]@{ observedAtUtc = $recentTimestamp } }
-                [PSCustomObject]@{ status = 'Finding'; category = 'CPU'; ruleId = 'CPU.Total.High'; moduleId = 'LSDR.DIAG.CpuKernel'; title = 'CPU high'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
+                [PSCustomObject]@{ status = 'Finding'; category = 'EventCrash'; ruleId = 'EVT.BugCheck'; moduleId = 'LSDR.DIAG.EventCrash'; title = 'BSOD'; summary = 's'; severity = 'High'; targetKey = 'Host'; evidence = @(); temporalContext = [PSCustomObject]@{ observedAtUtc = $recentTimestamp; windowStartUtc = $windowStart; windowEndUtc = $nowTimestamp } }
+                [PSCustomObject]@{ status = 'Finding'; category = 'CPU'; ruleId = 'CPU.Total.High'; moduleId = 'LSDR.DIAG.CpuKernel'; title = 'CPU high'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @([PSCustomObject]@{ observedAtUtc = $nowTimestamp }) }
             )
             $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
             @($result | Where-Object { $_.ruleId -eq 'C007' }).Count | Should -Be 1
         }
 
-        It 'Fails open (treats as recent) when a finding has no resolvable timestamp' {
+        It 'Fails closed (does not correlate) when a finding has no resolvable timestamp' {
             $findings = @(
                 [PSCustomObject]@{ status = 'Finding'; category = 'EventCrash'; ruleId = 'EVT.AppCrashCluster'; moduleId = 'LSDR.DIAG.EventCrash'; title = 'Crashes'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
                 [PSCustomObject]@{ status = 'Finding'; category = 'Driver'; ruleId = 'DRV.ProblemDevice'; moduleId = 'LSDR.DIAG.DriverPnp'; title = 'Bad device'; summary = 's'; severity = 'Medium'; targetKey = 'Host'; evidence = @() }
             )
             $result = Invoke-LsdrCorrelation -Findings $findings -Metrics @()
-            @($result | Where-Object { $_.ruleId -eq 'C008' }).Count | Should -Be 1
+            @($result | Where-Object { $_.ruleId -eq 'C008' }).Count | Should -Be 0
         }
     }
 

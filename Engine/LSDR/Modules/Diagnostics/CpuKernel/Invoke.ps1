@@ -244,6 +244,10 @@ try {
                 referenceRange = $null
                 sensitivity = if ($includeProcessPaths) { 'Moderate' } else { 'Low' }
                 extensions = [PSCustomObject]@{
+                    semantics           = 'SampledProcessCpuUtilizationOverInterval'
+                    denominator         = 'Sample interval seconds * logical processor count'
+                    sampleWindowSeconds = [math]::Round($processIntervalSeconds, 2)
+                    logicalProcessorCount = $logicalProcessorCount
                     processId           = $p.ProcessId
                     processName         = $p.ProcessName
                     applicationName     = $p.ApplicationName
@@ -264,9 +268,10 @@ try {
                 dataQuality = $dataQuality; title = 'Sustained high CPU usage detected'
                 summary = "Average CPU usage over $sampleSeconds seconds was $avgCpu% (high threshold: $cpuHigh%)."
                 evidence = @([PSCustomObject]@{ evidenceType = 'Counter'; source = $moduleId; label = 'Avg CPU'; value = $avgCpu; unit = 'Percent'; targetKey = 'Host'; observedAtUtc = $startedAtStr; summary = "Sustained average: $avgCpu%"; sensitivity = 'Low'; counterPath = '\Processor(_Total)\% Processor Time' })
-                possibleCauses = @('Background workload', 'Runaway process', 'Malware', 'Windows Update indexing'); likelyCause = $null
-                temporalContext = $null; recommendation = 'Review the top process identity, application, and executable path. Save work and close or reconfigure the application through its own UI only when its role is understood; LSDR does not kill processes or change priorities.'
+                possibleCauses = @('Background workload', 'Resource-intensive workload', 'Application or system maintenance activity'); likelyCause = $null
+                temporalContext = $null; recommendation = 'Review the top process identity, application, sampled interval CPU utilization, and executable path. Save work and close or reconfigure the application through its own UI only when its role is understood; LSDR does not kill processes or change priorities.'
                 suggestedRemediationIds = @(); references = @()
+                extensions = [PSCustomObject]@{ assertionType = 'Direct observation'; metricSemantics = 'SustainedHostCpuAverage'; sampleWindowSeconds = $sampleSeconds; sampleStartUtc = $startedAtStr; sampleEndUtc = $completedAtStr }
             })
     }
     elseif ($avgCpu -ge $cpuMedium) {
@@ -280,6 +285,7 @@ try {
                 possibleCauses = @('Normal workload', 'Background maintenance'); likelyCause = $null
                 temporalContext = $null; recommendation = 'Rerun a longer CPU investigation to confirm persistence, then review the identified application and executable path before making any manual change.'
                 suggestedRemediationIds = @(); references = @()
+                extensions = [PSCustomObject]@{ assertionType = 'Direct observation'; metricSemantics = 'SustainedHostCpuAverage'; sampleWindowSeconds = $sampleSeconds; sampleStartUtc = $startedAtStr; sampleEndUtc = $completedAtStr }
             })
     }
 }

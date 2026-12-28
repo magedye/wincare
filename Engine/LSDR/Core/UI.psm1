@@ -209,9 +209,11 @@ function Show-LsdrFindings {
         }
         Write-Host "  [$($f.severity)] " -ForegroundColor $color -NoNewline
         Write-Host "$($f.title)" -ForegroundColor White
+        $assertion = if (($null -ne $f.PSObject.Properties['extensions']) -and $null -ne $f.extensions -and ($null -ne $f.extensions.PSObject.Properties['assertionType'])) { [string]$f.extensions.assertionType } else { 'Direct observation' }
+        Write-Host "         Confidence: $($f.confidence) | Data quality: $($f.dataQuality) | Assertion: $assertion" -ForegroundColor DarkGray
         Write-Host "         $($f.summary)" -ForegroundColor DarkGray
         if ($f.suggestedRemediationIds -and $f.suggestedRemediationIds.Count -gt 0) {
-            Write-Host "         Remediation: $($f.suggestedRemediationIds -join ', ')" -ForegroundColor DarkCyan
+            Write-Host "         Remediation hint: $($f.suggestedRemediationIds -join ', ')" -ForegroundColor DarkCyan
         }
         Write-Host ''
     }
@@ -251,11 +253,25 @@ function Show-LsdrRecommendations {
             Write-Host "  [$index] $($item.remediationName)" -ForegroundColor White
             Write-Host "      Status: $($item.availability)" -ForegroundColor $availabilityColor
             Write-Host "      Detected: $($item.findingTitle)" -ForegroundColor DarkGray
-            Write-Host "      Risk: $($item.riskLevel) | Admin: $($item.requiresAdmin) | Duration: ~$($item.estimatedDurationSeconds)s"
+            if (($null -ne $item.PSObject.Properties['relatedFindingTitles']) -and $item.relatedFindingTitles -and $item.relatedFindingTitles.Count -gt 1) {
+                Write-Host "      Related findings: $($item.relatedFindingTitles.Count) ($($item.relatedFindingTitles -join '; '))" -ForegroundColor DarkGray
+            }
+            $actionMode = if (($null -ne $item.PSObject.Properties['actionMode']) -and $item.actionMode) { [string]$item.actionMode } else { [string]$item.availability }
+            Write-Host "      Action mode: $actionMode | Risk: $($item.riskLevel) | Admin: $($item.requiresAdmin) | Reversibility: $($item.reversibility) | Duration: ~$($item.estimatedDurationSeconds)s"
             if (-not [string]::IsNullOrWhiteSpace([string]$item.target)) {
                 Write-Host "      Target: $($item.target)"
             }
             Write-Host "      Why: $($item.rationale)" -ForegroundColor DarkGray
+            if (($null -ne $item.PSObject.Properties['expectedBenefit']) -and -not [string]::IsNullOrWhiteSpace([string]$item.expectedBenefit)) {
+                Write-Host "      Expected benefit: $($item.expectedBenefit)" -ForegroundColor DarkGray
+            }
+            if (($null -ne $item.PSObject.Properties['prerequisites']) -and $item.prerequisites -and $item.prerequisites.Count -gt 0) {
+                Write-Host "      Prerequisites: $($item.prerequisites -join ' | ')" -ForegroundColor DarkGray
+            }
+            if (($null -ne $item.PSObject.Properties['supportingEvidence']) -and $item.supportingEvidence -and $item.supportingEvidence.Count -gt 0) {
+                Write-Host "      Supporting evidence: $($item.supportingEvidence[0])" -ForegroundColor DarkGray
+            }
+            Write-Host "      Verification: $($item.verification)" -ForegroundColor DarkCyan
             if (-not [string]::IsNullOrWhiteSpace([string]$item.blockedReason)) {
                 Write-Host "      Note: $($item.blockedReason)" -ForegroundColor Yellow
             }
@@ -267,7 +283,11 @@ function Show-LsdrRecommendations {
     if ($guidance.Count -gt 0) {
         Write-Host '  Diagnostic or Manual Guidance' -ForegroundColor Yellow
         foreach ($item in ($guidance | Sort-Object findingTitle)) {
-            Write-Host "    - $($item.findingTitle): $($item.rationale)"
+            $guidanceTarget = if (($null -ne $item.PSObject.Properties['target']) -and -not [string]::IsNullOrWhiteSpace([string]$item.target)) { " [target: $($item.target)]" } else { '' }
+            Write-Host "    - $($item.findingTitle)${guidanceTarget}: $($item.rationale)"
+            if (($null -ne $item.PSObject.Properties['expectedBenefit']) -and -not [string]::IsNullOrWhiteSpace([string]$item.expectedBenefit)) {
+                Write-Host "        Expected benefit: $($item.expectedBenefit)" -ForegroundColor DarkGray
+            }
         }
         Write-Host ''
     }
