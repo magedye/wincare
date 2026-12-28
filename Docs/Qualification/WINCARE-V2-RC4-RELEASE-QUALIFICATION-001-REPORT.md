@@ -48,13 +48,13 @@
 - **Merge into main:** `wincare-v2-rc4-qualification` (`b13c5d1`) merged into `main` via `--no-ff` merge commit `3e1ee0eed07cf9fa1b3e6c8345cb5c9ac5c6e8f9` (parents `2d67cc4` and `b13c5d1`); `main` pushed to `origin/main`.
 - **Preserved candidate evidence:** `dist/local-candidate-2.0.0-rc.4-b13c5d1/` contains the package, receipt manifest, `WINCARE-MANIFEST.json`, and `SHA256SUMS.txt`.
 - **Branch cleanup:** task branches verified merged into `main` (zero unique commits) and removed locally/remotely; unrelated pre-existing branches left untouched.
-- **Final repository state:** `main` synchronized with `origin/main`; working tree retains only pre-existing untracked `my-inbox/`; `VERSION=2.0.0-rc.4`; this report is a documentation-only follow-up on `main` (excluded from package payload by the qualification path allowlist).
+- **Final repository state:** `main` synchronized with `origin/main`; working tree retains only pre-existing untracked `my-inbox/`; `VERSION=2.0.0-rc.4`; this report is a documentation-only follow-up on `main` (excluded from package payload by the qualification path allowlist). Final `main` CI run `52365340311` at `288df64` completed all four jobs successfully; the earlier merge-commit run `52365108257` failed only at the extracted-package candidate `history` observation documented in §7 and did not reproduce on the final main run.
 
 ## 7. Remaining Limitations
 
 - Elevated administrative/remediation operations, live ETW/watch under Administrator, Signed/AllSigned distribution, Windows 10, Remaining/ServiceQualification targeted scenarios, and GA readiness remain unqualified.
 - Diagnostic storage summaries are bounded read-only observations; temp reclaimable space is an estimate and actual reclaimed bytes require governed execution. Event aggregates and truncated queries may report `Partial`.
-- Residual intermittent History variance risk from prior qualification remains monitored; no new recurrence observed in RC.4 qualification.
+- Residual intermittent History variance risk from prior qualification remains monitored. A one-time recurrence was observed on the concurrent merge-commit CI run `52365108257` at merge `3e1ee0e`: the extracted-package candidate automation step reported `history` `Failed` with `InspectorQueryFailed` (the same hosted-runner variance previously observed in RC.3). It was not reproduced in the qualification CI run `52362139249` at qualified source `b13c5d1` or in the final `main` CI run `52365340311` at `288df64`, both all-jobs success; no packaged code, tag, or release asset changed.
 - `my-inbox/` remains untouched; original supplied machine report remains uncommitted outside the repository.
 
 ## 8. Verification Summary
