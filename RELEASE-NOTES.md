@@ -1,4 +1,16 @@
-# WinCare 2.0.0-rc.2
+# WinCare 2.0.0-rc.3
+
+WinCare `2.0.0-rc.3` is the baseline-stabilized RC.3 operational qualification candidate (unpublished, unsigned Standard profile; not GA).
+
+- **Baseline stabilization**: independently accepted baseline merged into `main`; closure report preserved under `Docs/Qualification/`.
+- **Retired functionality and assets**: APNI runtime removed with historical evidence archived under `Legacy/APNI/`; inactive Win11Debloat assets/tests archived under `Legacy/Retired-WinCare-Carried-Assets/`.
+- **Explicit manifests**: packaged `Packaging/PackageManifest.json` allowlist enforced fail-closed in build and verifier; authoritative `Tests/ActiveTestManifest.json` reconciled with CI.
+- **Qualification fixes**: corrected interactive LSDR scan progress signature and test/CI harness defects without weakening timeouts, assertions, thresholds, or security controls.
+- **Scope limitations**: elevated remediation, live ETW/watch under Administrator, Signed/AllSigned distribution, Windows 10, Remaining/ServiceQualification targeted scenarios, and GA readiness remain unqualified. Hosted CI qualification applies only to the defined candidate scope.
+
+---
+
+# WinCare 2.0.0-rc.2 (Historical)
 
 WinCare `2.0.0-rc.2` completes the architectural consolidation of WinCare and its internal LSDR diagnostics engine (`Engine/LSDR/`) into one independently buildable Windows PowerShell 5.1 product repository (`magedye/wincare`).
 

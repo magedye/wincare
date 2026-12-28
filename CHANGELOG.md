@@ -1,6 +1,24 @@
 # WinCare v2 Changelog
 
-## [2.0.0-rc.2] — Architectural Consolidation & Integration Hardening
+## [2.0.0-rc.3] - Baseline Stabilization & Operational Qualification
+
+Consolidates the independently accepted baseline stabilization and prepares the bounded RC.3 operational qualification candidate.
+
+- **Release identity**: `VERSION` advanced to `2.0.0-rc.3`; historical `2.0.0-rc.2` tags and qualification records preserved unchanged.
+- **Retired functionality removal**: APNI runtime modules/routes removed from active execution; historical APNI evidence archived under `Legacy/APNI/`.
+- **Repository hygiene**: obsolete Win11Debloat assets/tests archived under `Legacy/Retired-WinCare-Carried-Assets/`; active test inventory recorded in `Tests/ActiveTestManifest.json`.
+- **Packaging integrity**: explicit packaged `Packaging/PackageManifest.json` allowlist with fail-closed forbidden-path enforcement in build and package verifier; historical qualification records excluded from package payload.
+- **Verification fixes**: corrected interactive `lsdr.ps1` progress callback signature, test-harness sequencing/assertion defects, and CI wrapper exit-code capture; all changes preserve timeouts, assertions, security controls, and thresholds.
+- **CI qualification**: hosted Windows CI runs static analysis, PS 5.1/PS 7 suites, Inspector tests, extracted-package harnesses (Desktop, Preferences, History, Interop, Candidate, Unified Desktop, Management), and deterministic double-build verification.
+
+### Historical Version Lineage Preserved
+- WinCare `2.0.0-rc.2` (published prerelease tag `v2.0.0-rc.2` at `5bc7547`; local consolidated candidate records retained)
+- WinCare `4.2.0-rc.4`
+- WinCare `4.3.0-rc.1`
+- LSDR `0.2.0-rc.7`
+- LSDR `0.3.0-rc.2`
+
+## [2.0.0-rc.2] - Architectural Consolidation & Integration Hardening
 
 Consolidates WinCare 4.x and LSDR 0.x into one coherent, independently buildable Windows PowerShell 5.1 product repository (`magedye/wincare`).
 
