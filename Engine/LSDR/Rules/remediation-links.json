@@ -6,11 +6,18 @@
       "findingRuleId": "DISK.Capacity.High",
       "remediationId": "LSDR.REM.ClearSafeTempFiles",
       "priority": 1,
-      "targetStrategy": "None",
-      "targetValidation": "None",
+      "targetStrategy": "CurrentUserTempRoot",
+      "targetValidation": "TempRootVolume",
       "fixedTarget": null,
-      "rationale": "Clearing eligible stale files from the current user's temporary directory can reclaim a bounded amount of space. It does not remove user documents or application data.",
-      "verification": "Rerun Disk Latency and Reliability and compare free-space metrics.",
+      "omitWhenTargetInvalid": true,
+      "rationale": "Clearing eligible stale files from the current user's temporary directory can reclaim a bounded amount of space on the temp-root volume only. It does not remove user documents or application data and cannot reclaim space on other volumes.",
+      "expectedBenefit": "May reclaim a bounded amount of stale current-user temp space on the temp-root volume; estimated before execution and actual reclaimed space is reported after execution.",
+      "prerequisites": [
+        "The affected volume must be the same volume as the current-user temp directory.",
+        "The temp directory must be local and contain no reparse points on its path.",
+        "Only stale files older than the configured minimum age that are not in use can be removed."
+      ],
+      "verification": "Rerun Disk Latency and Reliability and compare observed free-space metrics and the reported actually reclaimed bytes.",
       "verificationModuleIds": [
         "LSDR.DIAG.DiskHealth"
       ]
@@ -20,11 +27,18 @@
       "findingRuleId": "DISK.Capacity.Medium",
       "remediationId": "LSDR.REM.ClearSafeTempFiles",
       "priority": 2,
-      "targetStrategy": "None",
-      "targetValidation": "None",
+      "targetStrategy": "CurrentUserTempRoot",
+      "targetValidation": "TempRootVolume",
       "fixedTarget": null,
-      "rationale": "A narrow temporary-file cleanup may reclaim space, but the result should be measured before deciding whether broader manual storage review is needed.",
-      "verification": "Rerun Disk Latency and Reliability and compare free-space metrics.",
+      "omitWhenTargetInvalid": true,
+      "rationale": "A narrow temporary-file cleanup may reclaim space on the temp-root volume only. It cannot reclaim space on unrelated volumes and the result should be measured before deciding whether broader manual volume-specific storage review is needed.",
+      "expectedBenefit": "May reclaim a bounded amount of stale current-user temp space on the temp-root volume; estimated before execution and actual reclaimed space is reported after execution.",
+      "prerequisites": [
+        "The affected volume must be the same volume as the current-user temp directory.",
+        "The temp directory must be local and contain no reparse points on its path.",
+        "Only stale files older than the configured minimum age that are not in use can be removed."
+      ],
+      "verification": "Rerun Disk Latency and Reliability and compare observed free-space metrics and the reported actually reclaimed bytes.",
       "verificationModuleIds": [
         "LSDR.DIAG.DiskHealth"
       ]
@@ -38,6 +52,11 @@
       "targetValidation": "None",
       "fixedTarget": null,
       "rationale": "The local resolver cache can contain stale entries. Clearing it is a narrow action and does not change configured DNS servers.",
+      "expectedBenefit": "Removes stale local resolver cache entries so name-resolution checks can be repeated cleanly.",
+      "prerequisites": [
+        "A DNS resolution failure finding is present.",
+        "The local DNS client cache service is available."
+      ],
       "verification": "Repeat the configured name-resolution checks.",
       "verificationModuleIds": [
         "LSDR.DIAG.NetworkDns"
@@ -52,6 +71,11 @@
       "targetValidation": "Guid",
       "fixedTarget": null,
       "rationale": "Renewing the lease on the exact DHCP-enabled interface may restore its address, gateway, and DNS configuration. The interface will be interrupted briefly.",
+      "expectedBenefit": "May restore a valid DHCP address, gateway, and DNS configuration on the selected interface.",
+      "prerequisites": [
+        "The finding must contain the exact interface GUID.",
+        "The selected interface must be DHCP-enabled."
+      ],
       "verification": "Confirm the selected interface has a valid address, gateway, and configured DNS, then rerun Network Path and DNS.",
       "verificationModuleIds": [
         "LSDR.DIAG.NetworkDns"
@@ -66,6 +90,11 @@
       "targetValidation": "Guid",
       "fixedTarget": null,
       "rationale": "Renewing the lease on the exact DHCP-enabled interface may restore configured DNS servers. Clearing the DNS cache cannot repair missing DNS configuration.",
+      "expectedBenefit": "May restore DHCP-provided DNS configuration on the selected interface.",
+      "prerequisites": [
+        "The finding must contain the exact interface GUID.",
+        "The selected interface must be DHCP-enabled."
+      ],
       "verification": "Confirm the selected interface has configured DNS servers, then rerun Network Path and DNS.",
       "verificationModuleIds": [
         "LSDR.DIAG.NetworkDns"
@@ -79,7 +108,13 @@
       "targetStrategy": "FindingTarget",
       "targetValidation": "AllowlistedService",
       "fixedTarget": null,
-      "rationale": "If the exact stopped service is in the configured remediation allowlist, LSDR can restart only that service without changing its startup type. Non-allowlisted services remain unavailable guidance.",
+      "rationale": "If the exact stopped service is in the configured remediation allowlist, LSDR can restart only that service without changing its startup type. Non-allowlisted services remain unavailable guidance; an observed stopped state without failure evidence may be intentional.",
+      "expectedBenefit": "Restarts only the exact allowlisted stopped service without changing startup configuration; verification confirms whether it remains running.",
+      "prerequisites": [
+        "The exact affected service must be a member of the configured remediation allowlist.",
+        "Operator or Developer mode and Administrator elevation are required at execution.",
+        "Confirm the stopped state is operationally unwanted; stopped is not proof of failure."
+      ],
       "verification": "Confirm the selected service is running, then rerun Process and Service Health.",
       "verificationModuleIds": [
         "LSDR.DIAG.ProcessService"
@@ -94,6 +129,11 @@
       "targetValidation": "None",
       "fixedTarget": "WindowsUpdateServices",
       "rationale": "Repeated update failures can be related to a stuck update service pipeline. This action restarts only the fixed allowlisted Windows Update services and does not change policy or startup type.",
+      "expectedBenefit": "Resets the fixed allowlisted Windows Update service pipeline so subsequent update attempts can proceed.",
+      "prerequisites": [
+        "At least three recorded Windows Update installation failure events are present in the history window.",
+        "Operator or Developer mode and Administrator elevation are required at execution."
+      ],
       "verification": "Verify the update services, then rerun Windows Update Health.",
       "verificationModuleIds": [
         "LSDR.DIAG.WindowsUpdate",
@@ -109,6 +149,11 @@
       "targetValidation": "None",
       "fixedTarget": "WindowsUpdateDownloadCache",
       "rationale": "Use this second-line option only when failures persist after service checks and the download cache is suspected. The cache is renamed to a retained backup before recreation.",
+      "expectedBenefit": "Allows a fresh Windows Update download cache to be created while retaining the previous cache as a backup.",
+      "prerequisites": [
+        "Recorded Windows Update installation failures persist after service checks.",
+        "Operator or Developer mode and Administrator elevation are required at execution."
+      ],
       "verification": "Verify service health and cache recreation, then rerun Windows Update Health.",
       "verificationModuleIds": [
         "LSDR.DIAG.WindowsUpdate",
@@ -119,31 +164,48 @@
   "remediationVerification": [
     {
       "remediationId": "LSDR.REM.ClearSafeTempFiles",
-      "moduleIds": ["LSDR.DIAG.DiskHealth"]
+      "moduleIds": [
+        "LSDR.DIAG.DiskHealth"
+      ]
     },
     {
       "remediationId": "LSDR.REM.ClearDnsCache",
-      "moduleIds": ["LSDR.DIAG.NetworkDns"]
+      "moduleIds": [
+        "LSDR.DIAG.NetworkDns"
+      ]
     },
     {
       "remediationId": "LSDR.REM.RenewDhcpLease",
-      "moduleIds": ["LSDR.DIAG.NetworkDns"]
+      "moduleIds": [
+        "LSDR.DIAG.NetworkDns"
+      ]
     },
     {
       "remediationId": "LSDR.REM.RestartAllowedService",
-      "moduleIds": ["LSDR.DIAG.ProcessService"]
+      "moduleIds": [
+        "LSDR.DIAG.ProcessService"
+      ]
     },
     {
       "remediationId": "LSDR.REM.RepairWindowsUpdateServices",
-      "moduleIds": ["LSDR.DIAG.WindowsUpdate", "LSDR.DIAG.ProcessService"]
+      "moduleIds": [
+        "LSDR.DIAG.WindowsUpdate",
+        "LSDR.DIAG.ProcessService"
+      ]
     },
     {
       "remediationId": "LSDR.REM.ClearWindowsUpdateDownloadCache",
-      "moduleIds": ["LSDR.DIAG.WindowsUpdate", "LSDR.DIAG.ProcessService"]
+      "moduleIds": [
+        "LSDR.DIAG.WindowsUpdate",
+        "LSDR.DIAG.ProcessService"
+      ]
     },
     {
       "remediationId": "LSDR.REM.RepairSystemFiles",
-      "moduleIds": ["LSDR.DIAG.Snapshot", "LSDR.DIAG.EventCrash"]
+      "moduleIds": [
+        "LSDR.DIAG.Snapshot",
+        "LSDR.DIAG.EventCrash"
+      ]
     }
   ]
 }

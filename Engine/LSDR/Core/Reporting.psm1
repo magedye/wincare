@@ -171,8 +171,13 @@ function Format-LsdrConsoleReport {
             $displayFindings = @($displayFindings | Select-Object -First ([int]$MaxFindings))
         }
         foreach ($f in $displayFindings) {
+            $assertion = 'Direct observation'
+            if (($null -ne $f.PSObject.Properties['extensions']) -and $null -ne $f.extensions -and ($null -ne $f.extensions.PSObject.Properties['assertionType']) -and -not [string]::IsNullOrWhiteSpace([string]$f.extensions.assertionType)) {
+                $assertion = [string]$f.extensions.assertionType
+            }
+            $dq = if ($null -ne $f.PSObject.Properties['dataQuality']) { [string]$f.dataQuality } else { 'Complete' }
             $null = $sb.AppendLine("[$($f.severity)] $($f.title)")
-            $null = $sb.AppendLine("  Rule: $($f.ruleId) | Module: $($f.moduleId) | Confidence: $($f.confidence)")
+            $null = $sb.AppendLine("  Rule: $($f.ruleId) | Module: $($f.moduleId) | Confidence: $($f.confidence) | Data quality: $dq | Assertion: $assertion")
             $null = $sb.AppendLine("  $($f.summary)")
             if ($f.recommendation) {
                 $null = $sb.AppendLine("  Recommendation: $($f.recommendation)")
@@ -196,21 +201,37 @@ function Format-LsdrConsoleReport {
             $displayRecommendations = @($sortedRecommendations | Select-Object -First ([int]$MaxRecommendations))
         }
         foreach ($item in $displayRecommendations) {
+            $relatedCount = if (($null -ne $item.PSObject.Properties['relatedFindingIds']) -and $item.relatedFindingIds) { @($item.relatedFindingIds).Count } else { 1 }
             if ($item.kind -eq 'Remediation') {
-                $null = $sb.AppendLine("[$($item.availability)] $($item.remediationName) [$($item.riskLevel)]")
-                $null = $sb.AppendLine("  For: $($item.findingTitle)")
+                $actionMode = if (($null -ne $item.PSObject.Properties['actionMode']) -and $item.actionMode) { [string]$item.actionMode } else { [string]$item.availability }
+                $null = $sb.AppendLine("[$($item.availability)] $($item.remediationName) [$($item.riskLevel)] (action mode: $actionMode)")
+                $null = $sb.AppendLine("  For: $($item.findingTitle)$(if ($relatedCount -gt 1) { " (related findings: $relatedCount)" } else { '' })")
                 if (-not [string]::IsNullOrWhiteSpace([string]$item.target)) {
                     $null = $sb.AppendLine("  Target: $($item.target)")
                 }
                 $null = $sb.AppendLine("  Why: $($item.rationale)")
+                if (($null -ne $item.PSObject.Properties['expectedBenefit']) -and -not [string]::IsNullOrWhiteSpace([string]$item.expectedBenefit)) {
+                    $null = $sb.AppendLine("  Expected benefit: $($item.expectedBenefit)")
+                }
+                if (($null -ne $item.PSObject.Properties['prerequisites']) -and $item.prerequisites -and $item.prerequisites.Count -gt 0) {
+                    $null = $sb.AppendLine("  Prerequisites: $($item.prerequisites -join ' | ')")
+                }
+                if (($null -ne $item.PSObject.Properties['supportingEvidence']) -and $item.supportingEvidence -and $item.supportingEvidence.Count -gt 0) {
+                    $null = $sb.AppendLine("  Supporting evidence: $($item.supportingEvidence -join ' | ')")
+                }
+                $null = $sb.AppendLine("  Reversibility: $($item.reversibility) | Restart: $($item.restartRequired)")
                 $null = $sb.AppendLine("  Verification: $($item.verification)")
                 if (-not [string]::IsNullOrWhiteSpace([string]$item.blockedReason)) {
                     $null = $sb.AppendLine("  Note: $($item.blockedReason)")
                 }
             }
             else {
-                $null = $sb.AppendLine("[Guidance] $($item.findingTitle)")
+                $targetText = if (($null -ne $item.PSObject.Properties['target']) -and -not [string]::IsNullOrWhiteSpace([string]$item.target)) { " [target: $($item.target)]" } else { '' }
+                $null = $sb.AppendLine("[Guidance] $($item.findingTitle)$targetText (action mode: Guidance)")
                 $null = $sb.AppendLine("  $($item.rationale)")
+                if (($null -ne $item.PSObject.Properties['expectedBenefit']) -and -not [string]::IsNullOrWhiteSpace([string]$item.expectedBenefit)) {
+                    $null = $sb.AppendLine("  Expected benefit: $($item.expectedBenefit)")
+                }
             }
             $null = $sb.AppendLine("")
         }

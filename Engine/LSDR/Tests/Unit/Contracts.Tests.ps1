@@ -12,7 +12,7 @@ Describe 'Contracts Module' {
     }
 
     Context 'Get-LsdrProductVersion' {
-        It 'Returns version 0.2.0' {
+        It 'Returns the LSDR engine release 0.3.0' {
             Get-LsdrProductVersion | Should -Be '0.3.0'
         }
     }

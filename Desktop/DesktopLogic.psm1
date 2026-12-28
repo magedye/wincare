@@ -547,6 +547,9 @@ function Format-WinCareStructuredEvidence {
             $targetKey = Get-WinCareSafeProp -Obj $raw -Name 'targetKey'
             $confidence = Get-WinCareSafeProp -Obj $raw -Name 'confidence'
             $severity = Get-WinCareSafeProp -Obj $raw -Name 'severity'
+            $dataQuality = Get-WinCareSafeProp -Obj $raw -Name 'dataQuality'
+            $extensions = Get-WinCareSafeProp -Obj $raw -Name 'extensions'
+            $assertionType = if (($null -ne $extensions) -and ($null -ne $extensions.PSObject.Properties['assertionType'])) { [string]$extensions.assertionType } else { '' }
             $possibleCauses = Get-WinCareSafeProp -Obj $raw -Name 'possibleCauses'
             $impact = Get-WinCareSafeProp -Obj $raw -Name 'impact'
             $recommendation = Get-WinCareSafeProp -Obj $raw -Name 'recommendation'
@@ -562,7 +565,11 @@ function Format-WinCareStructuredEvidence {
                     elseif ($confidence) { "Confidence=$confidence (interpret as hypothesis until corroborated)" }
                     else { 'Single observation' }
                 $null = $sb.AppendLine("Severity & Certainty: $(if($severity){$severity}else{$Row.State})  |  $epistemic")
+                $qualityText = if ($dataQuality) { "  |  Data quality: $dataQuality" } else { '' }
+                $assertionText = if ($assertionType) { "  |  Assertion: $assertionType" } else { '' }
+                $null = $sb.AppendLine("Evidence Quality:$qualityText$assertionText")
                 $null = $alreadyShown.Add('severity'); $null = $alreadyShown.Add('confidence')
+                if ($dataQuality) { $null = $alreadyShown.Add('dataQuality') }
             }
             if ($possibleCauses) {
                 $null = $sb.AppendLine("Possible Causes (Hypotheses): $(Format-WinCareValueText -Val $possibleCauses -TimeFormat $TimeFormat)")
@@ -591,12 +598,25 @@ function Format-WinCareStructuredEvidence {
             $blocked = Get-WinCareSafeProp -Obj $raw -Name 'blockedReason'
             $remId = Get-WinCareSafeProp -Obj $raw -Name 'remediationId'
             $verif = Get-WinCareSafeProp -Obj $raw -Name 'verification'
+            $actionMode = Get-WinCareSafeProp -Obj $raw -Name 'actionMode'
+            $target = Get-WinCareSafeProp -Obj $raw -Name 'target'
+            $benefit = Get-WinCareSafeProp -Obj $raw -Name 'expectedBenefit'
+            $prereqs = Get-WinCareSafeProp -Obj $raw -Name 'prerequisites'
+            $support = Get-WinCareSafeProp -Obj $raw -Name 'supportingEvidence'
+            $related = Get-WinCareSafeProp -Obj $raw -Name 'relatedFindingTitles'
+            $reversibility = Get-WinCareSafeProp -Obj $raw -Name 'reversibility'
             $null = $sb.AppendLine('')
-            $null = $sb.AppendLine("Action Availability: $(if($avail){$avail}else{'Guidance'})  |  Remediation ID: $(if($remId){$remId}else{'None (manual investigation guidance)'})")
+            $null = $sb.AppendLine("Action Availability: $(if($avail){$avail}else{'Guidance'})  |  Action Mode: $(if($actionMode){$actionMode}else{'Guidance'})  |  Remediation ID: $(if($remId){$remId}else{'None (manual investigation guidance)'})")
+            if ($target) { $null = $sb.AppendLine("Actual Target: $target") }
+            if ($related -and @($related).Count -gt 1) { $null = $sb.AppendLine("Related Findings: $((@($related) -join '; '))") }
             if ($rationale) { $null = $sb.AppendLine("Guidance / Rationale: $rationale") }
+            if ($benefit) { $null = $sb.AppendLine("Expected Benefit: $benefit") }
+            if ($prereqs) { $null = $sb.AppendLine("Risk / Prerequisites: $(Format-WinCareValueText -Val $prereqs -TimeFormat $TimeFormat)") }
+            if ($support) { $null = $sb.AppendLine("Supporting Evidence: $(Format-WinCareValueText -Val $support -TimeFormat $TimeFormat)") }
+            if ($reversibility) { $null = $sb.AppendLine("Reversibility: $reversibility") }
             if ($blocked) { $null = $sb.AppendLine("Restriction / Blocker: $blocked") }
             if ($verif) { $null = $sb.AppendLine("Post-Check Verification: $verif") }
-            foreach ($k in @('availability','rationale','blockedReason','remediationId','verification')) { $null = $alreadyShown.Add($k) }
+            foreach ($k in @('availability','rationale','blockedReason','remediationId','verification','actionMode','target','expectedBenefit','prerequisites','supportingEvidence','relatedFindingTitles','reversibility')) { $null = $alreadyShown.Add($k) }
         }
         elseif ($Row.Kind -eq 'Coverage' -and $Row.State -ne 'Complete') {
             $null = $sb.AppendLine('')
